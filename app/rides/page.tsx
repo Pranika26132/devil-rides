@@ -3,14 +3,14 @@ import Link from "next/link";
 import ConfirmButton from "@/components/ConfirmButton";
 import Flash from "@/components/Flash";
 import { getSessionUser } from "@/lib/auth";
-import { getDestination } from "@/lib/destinations";
+import { getDestination, type Direction } from "@/lib/destinations";
 import {
-  TIER_META,
   TIER_ORDER,
   describeWindow,
   joinConfirmMessage,
   rankRides,
   splitFare,
+  tierMeta,
   wouldConflict,
   type RankedRide,
 } from "@/lib/matching";
@@ -53,7 +53,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
   try {
   if (user) {
     const [list, { data: myInterest }, { data: profile }, { data: savedTrip }] = await Promise.all([
-      loadCandidateRides(supabase, fields.destination, departure),
+      loadCandidateRides(supabase, fields.destination, departure, fields.direction),
       supabase.from("ride_interest").select("ride_id").eq("user_id", user.id),
       supabase.from("profiles").select("first_name").eq("id", user.id).maybeSingle<{ first_name: string }>(),
       supabase
@@ -61,6 +61,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
         .select("id")
         .eq("user_id", user.id)
         .eq("destination", fields.destination)
+        .eq("direction", fields.direction)
         .eq("departure_at", departure.toISOString())
         .limit(1)
         .maybeSingle<{ id: string }>(),
@@ -78,7 +79,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
       if (m) myRide = await loadRide(supabase, m.ride_id);
     }
   } else {
-    rides = await loadPublicRides(supabase, fields.destination, departure);
+    rides = await loadPublicRides(supabase, fields.destination, departure, fields.direction);
   }
   } catch (e) {
     return <p className="error">{friendlyDbError(e instanceof Error ? e.message : String(e))}</p>;
@@ -92,11 +93,20 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
       departure,
       driveMinutes: dest.driveMinutes,
       minArrivalBeforeDepartureMinutes: dest.minArrivalBeforeDepartureMinutes,
+      minReadyAfterArrivalMinutes: dest.minReadyAfterArrivalMinutes,
+      direction: fields.direction,
       departureNoun: dest.departureNoun,
     },
   );
   const anyFits = ranked.some((r) => r.tier === "fits");
   const me = { userId: user?.id ?? "me", name: myName, ...window };
+  const direction = fields.direction;
+  const routeLabel = direction === "from" ? `${dest.name} → Duke` : `Duke → ${dest.name}`;
+  const timeLabel =
+    direction === "from"
+      ? `${dest.departureNoun[0].toUpperCase()}${dest.departureNoun.slice(1)} ${dest.kind === "airport" ? "lands" : "arrives"} ${formatTime(departure)}`
+      : `${formatTime(departure)} ${dest.departureNoun}`;
+  const leavesFrom = direction === "from" ? `leaves ${dest.shortName}` : "leaves campus";
 
   // Coming back from sign-in: finish what they tapped.
   const intent = typeof sp.intent === "string" ? sp.intent : null;
@@ -106,12 +116,12 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
     <div className="space-y-6">
       <div>
         <p className="text-sm font-semibold text-duke">
-          {dest.name} · {formatDate(departure)}
+          {routeLabel} · {formatDate(departure)}
         </p>
-        <h1 className="mt-1 text-2xl font-extrabold text-duke-navy">{describeWindow(window)}</h1>
+        <h1 className="mt-1 text-2xl font-extrabold text-duke-navy">{describeWindow(window, direction, dest.placePhrase)}</h1>
         <p className="mt-1 text-sm text-muted">
-          {formatTime(departure)} {dest.departureNoun} ·{" "}
-          <Link href="/trip/new" className="text-duke underline-offset-2 hover:underline">
+          {timeLabel} ·{" "}
+          <Link href={direction === "from" ? "/trip/new?dir=from" : "/trip/new"} className="text-duke underline-offset-2 hover:underline">
             change
           </Link>
         </p>
@@ -133,12 +143,14 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
             interested={false}
             conflict={wouldConflict(memberWindows(intentRide.ride), me)}
             noun={dest.departureNoun}
+            direction={direction}
+            leavesFrom={leavesFrom}
             only={intent}
           />
         </div>
       )}
       {user && (intent === "post" || intent === "post-xl") && !myRide && (
-        <PostRideCard tripQuery={tripQuery} back={back} prominent defaultXl={intent === "post-xl"} finishing />
+        <PostRideCard tripQuery={tripQuery} back={back} direction={direction} prominent defaultXl={intent === "post-xl"} finishing />
       )}
 
       {myRide && (
@@ -157,14 +169,14 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
         </p>
       )}
 
-      {!myRide && !anyFits && !intent && <PostRideCard tripQuery={tripQuery} back={back} prominent />}
+      {!myRide && !anyFits && !intent && <PostRideCard tripQuery={tripQuery} back={back} direction={direction} prominent />}
 
       {ranked.length === 0 ? (
         <div className="card text-center">
           <p className="text-lg font-semibold">No rides yet for this trip.</p>
           <p className="mt-1 text-sm text-muted">
-            Post yours so other students heading to {dest.shortName} can find you. You&apos;ll show up for everyone
-            leaving around the same time.
+            Post yours so other students {direction === "from" ? `coming back from ${dest.shortName}` : `heading to ${dest.shortName}`}{" "}
+            can find you. You&apos;ll show up for everyone leaving around the same time.
           </p>
         </div>
       ) : (
@@ -174,7 +186,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
           return (
             <section key={tier} className="space-y-3">
               <h2 className="text-sm font-bold uppercase tracking-wide text-muted">
-                {TIER_META[tier].emoji} {TIER_META[tier].title}
+                {tierMeta(tier, direction).emoji} {tierMeta(tier, direction).title}
               </h2>
               {group.map((r) => (
                 <RideCard
@@ -187,6 +199,8 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
                   conflict={wouldConflict(memberWindows(r.ride), me)}
                   fare={dest.fare.maxTotal}
                   noun={dest.departureNoun}
+                  direction={direction}
+                  leavesFrom={leavesFrom}
                 />
               ))}
             </section>
@@ -194,7 +208,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
         })
       )}
 
-      {!myRide && anyFits && !intent && <PostRideCard tripQuery={tripQuery} back={back} />}
+      {!myRide && anyFits && !intent && <PostRideCard tripQuery={tripQuery} back={back} direction={direction} />}
     </div>
   );
 }
@@ -207,13 +221,15 @@ interface ActionProps {
   interested: boolean;
   conflict: boolean;
   noun: string;
+  direction: Direction;
+  leavesFrom: string;
   only?: "join" | "interest";
 }
 
-function RideActions({ r, tripQuery, back, inOtherRide, interested, conflict, noun, only }: ActionProps) {
+function RideActions({ r, tripQuery, back, inOtherRide, interested, conflict, noun, direction, only }: ActionProps) {
   const ride = r.ride;
   const strip = (s: string | null) => (s ? s.replace(/ Join anyway\?$/, "") + " " : "");
-  let confirm = joinConfirmMessage(r, noun);
+  let confirm = joinConfirmMessage(r, noun, direction);
   if (conflict) {
     confirm = `${strip(confirm)}Your times don't overlap with everyone already in this ride, so the group will need to work out a time. Join anyway?`;
   }
@@ -265,7 +281,7 @@ function RideCard(props: Omit<ActionProps, "only"> & { fare: number }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-2xl font-extrabold text-duke-navy">{formatTime(ride.leaveAt)}</p>
-          <p className="text-sm text-muted">leaves campus</p>
+          <p className="text-sm text-muted">{props.leavesFrom}</p>
         </div>
         <div className="text-right text-sm">
           <p className="font-semibold">
@@ -293,12 +309,14 @@ function RideCard(props: Omit<ActionProps, "only"> & { fare: number }) {
 function PostRideCard({
   tripQuery,
   back,
+  direction,
   prominent = false,
   defaultXl = false,
   finishing = false,
 }: {
   tripQuery: string;
   back: string;
+  direction: Direction;
   prominent?: boolean;
   defaultXl?: boolean;
   finishing?: boolean;
@@ -312,7 +330,10 @@ function PostRideCard({
           {finishing ? "You're signed in. Finish posting your ride?" : prominent ? "Nothing fits your window yet" : "Don't see a good fit?"}
         </p>
         <p className="text-sm text-muted">
-          Post your own ride and others can join you. We&apos;ll set it to the latest time that works for you.
+          Post your own ride and others can join you.{" "}
+          {direction === "from"
+            ? "We'll set it to when you're ready to leave."
+            : "We'll set it to the latest time that works for you."}
         </p>
       </div>
       <fieldset className="grid grid-cols-2 gap-2">

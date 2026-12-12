@@ -5,6 +5,7 @@ import { easternToDate, formatDateTime, formatTime } from "../time";
 const now = easternToDate("2026-12-12", "12:00");
 const base = {
   destination: "rdu",
+  direction: "to" as const,
   date: "2026-12-14",
   departureTime: "10:00",
   bufferMinutes: 90,
@@ -59,5 +60,30 @@ describe("trip URL params", () => {
   it("returns null when required fields are missing", async () => {
     const { paramsToTrip } = await import("../trip");
     expect(paramsToTrip({ dest: "rdu" })).toBeNull();
+  });
+});
+
+describe("return trips (back to Duke)", () => {
+  const ret = { destination: "rdu", direction: "from" as const, date: "2026-12-14", departureTime: "15:00", bufferMinutes: 30, earliestTime: "", latestTime: "16:30" };
+
+  it("computes ready-to-leave and latest-wait times", () => {
+    const r = parseTrip(ret, now);
+    expect(r.ok && [formatTime(r.window.earliest), formatTime(r.window.latest)]).toEqual(["3:30pm", "4:30pm"]);
+  });
+
+  it("puts an after-midnight wait time on the next day", () => {
+    const r = parseTrip({ ...ret, departureTime: "23:30", latestTime: "01:00" }, now);
+    expect(r.ok && formatDateTime(r.window.latest)).toBe("Tue, Dec 15 at 1:00am");
+  });
+
+  it("rejects a wait time before you'd be ready", () => {
+    expect(parseTrip({ ...ret, latestTime: "15:15" }, now).ok).toBe(false);
+  });
+
+  it("round-trips through the URL", async () => {
+    const { tripToParams, paramsToTrip } = await import("../trip");
+    const qs = tripToParams(ret);
+    expect(qs).toContain("dir=from");
+    expect(paramsToTrip(new URLSearchParams(qs))).toEqual(ret);
   });
 });

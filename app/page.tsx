@@ -33,13 +33,18 @@ export default async function Home() {
           Heading home for break? Split the ride.
         </h1>
         <p className="mt-3 text-lg text-muted">
-          {APP_NAME} finds other Duke students leaving for RDU, Amtrak, or the bus station around the same time as you, so
-          you can share an Uber or Lyft instead of paying for the whole car.
+          {APP_NAME} finds other Duke students going to (or coming back from) RDU, Amtrak, or the bus station around the
+          same time as you, so you can share an Uber or Lyft instead of paying for the whole car.
         </p>
         <div className="mt-6 flex flex-col gap-3">
-          <Link href="/trip/new" className="btn-primary text-lg">
-            Find a ride
-          </Link>
+          <div className="grid grid-cols-2 gap-3">
+            <Link href="/trip/new" className="btn-primary">
+              Leaving Duke
+            </Link>
+            <Link href="/trip/new?dir=from" className="btn-primary">
+              Back to Duke
+            </Link>
+          </div>
           {signedIn ? (
             <Link href="/my" className="btn-secondary">
               My trips and rides

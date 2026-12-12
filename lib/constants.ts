@@ -1,10 +1,16 @@
 // Matching thresholds and other tunable numbers live here.
 
-/** Rides leaving up to this many minutes before your earliest time are "a little early". */
+/**
+ * Rides up to this many minutes outside your window get the softer tier:
+ * "a little early" (going to the airport) or "a little later" (coming back).
+ */
 export const EARLY_TIER_MAX_MINUTES = 45;
 
-/** Default flexibility: earliest leave time = latest leave time − this. */
+/** Default flexibility going out: earliest leave time = latest leave time − this. */
 export const DEFAULT_FLEXIBILITY_MINUTES = 120;
+
+/** Default flexibility coming back: latest I'd wait = ready time + this. */
+export const DEFAULT_RETURN_WAIT_MINUTES = 60;
 
 /** How far apart (in hours) a ride and a trip can be and still be listed together. */
 export const MATCH_SEARCH_HOURS = 24;

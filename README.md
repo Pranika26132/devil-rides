@@ -101,7 +101,7 @@ npm run seed              # fake students and rides for tomorrow
 npm run seed -- --clean   # remove them again
 ```
 
-Then add a trip: **RDU Airport**, tomorrow, **10:00** flight, earliest **8:00**. You'll see every tier: ✅ fits (8:00), 🟡 a little early (7:50, 7:30), 🟠 stretch (7:00, 6:00), ⚠️ cutting it close (8:30). The 8:45 ride is hidden because you'd arrive too late.
+Then add a trip: **Leaving Duke → RDU Airport**, tomorrow, **10:00** flight, earliest **8:00**. You'll see every tier: ✅ fits (8:00), 🟡 a little early (7:50, 7:30), 🟠 stretch (7:00, 6:00), ⚠️ cutting it close (8:30). The 8:45 ride is hidden because you'd arrive too late. For return rides, try **Back to Duke ← RDU Airport**, tomorrow, flight lands **15:00**.
 
 Seed users have emails like `seed.alex.x1y2z@duke.edu`. No emails are sent, and nobody can sign in as them.
 
@@ -146,13 +146,25 @@ The database tests use [PGlite](https://pglite.dev), so you don't need Docker.
 
 ## How matching works
 
+Trips go both ways: **Leaving Duke** (to the airport/station) and **Back to Duke** (from it). Each only matches rides going the same way.
+
+**Leaving Duke**
+
 - **Your window:** `latest leave = departure − buffer − drive time`. `earliest leave` is what you enter (default: latest − 2 hrs).
 - **Rides to the same destination** leaving in the 24 hours before your departure are ranked into tiers:
   - ✅ **Fits:** leaves inside your window.
   - 🟡 **A little early:** up to 45 min before your earliest time.
   - 🟠 **Stretch:** earlier than that. Always shown, so you never see an empty screen when there's any ride at all.
   - ⚠️ **Cutting it close:** after your latest time. Only shown if you'd still arrive 60 min before a flight (15 min for train or bus).
-- **Group window:** the overlap of every member's window. The suggested leave time is the latest time in it, so people can sleep in. If there's no overlap, the ride page explains who conflicts with whom and suggests the earliest deadline, so nobody misses their departure.
+**Back to Duke**
+
+- **Your window:** `ready = landing/arrival time + time to get off and get bags` (default 30 min at RDU, 10 at the stations). `latest` is the latest you'd wait (default: ready + 1 hr).
+- Rides leaving in the 24 hours after you land are ranked the same way, mirrored: ✅ fits · 🟡 a little later (you'd wait up to 45 min longer) · 🟠 stretch (longer) · ⚠️ cutting it close (leaves before you said you'd be ready, but at least 15 min after you land; 5 min at a station).
+- The suggested time for a return group is the **earliest** time everyone is ready, so nobody waits around.
+
+**Both directions**
+
+- **Group window:** the overlap of every member's window. Going out, the suggested leave time is the latest time in it, so people can sleep in. If there's no overlap, the ride page explains who conflicts with whom and suggests the earliest deadline, so nobody misses their departure.
 
 Thresholds live in `lib/constants.ts` and `lib/destinations.ts`. The rate limits are also in the SQL migration.
 

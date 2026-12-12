@@ -5,9 +5,21 @@
 // the `id` as plain text, so no migration is needed.
 // Coordinates are approximate; they are only used to prefill Uber/Lyft.
 // There are no pickup spots: riders sort out where to meet over text.
+// Every destination works both ways: Duke → there, and there → Duke.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type DestinationKind = "airport" | "train" | "bus";
+
+/** "to" = leaving Duke for the destination; "from" = coming back to Duke. */
+export type Direction = "to" | "from";
+
+/** Where return trips drop off (used for the Uber/Lyft links). */
+export const CAMPUS = {
+  name: "Duke University",
+  address: "Duke University, Durham, NC 27708",
+  lat: 36.0014,
+  lng: -78.9382,
+};
 
 export interface BufferOption {
   label: string;
@@ -41,9 +53,19 @@ export interface Destination {
    * this many minutes before departure. Otherwise they are hidden.
    */
   minArrivalBeforeDepartureMinutes: number;
+  /** Coming back: default minutes from landing/arriving until you're ready to leave. */
+  defaultReturnBufferMinutes: number;
+  returnBufferOptions: BufferOption[];
+  /**
+   * Coming back: "cutting it close" rides (leaving before you said you'd be
+   * ready) are only shown if they leave at least this long after you arrive.
+   */
+  minReadyAfterArrivalMinutes: number;
   fare: FareEstimate;
   /** Word used for the departure, e.g. "flight" or "train". */
   departureNoun: string;
+  /** "the airport" / "the station", for sentences. */
+  placePhrase: string;
 }
 
 export const DESTINATIONS: Destination[] = [
@@ -63,8 +85,17 @@ export const DESTINATIONS: Destination[] = [
       { label: "3 hrs (international)", minutes: 180 },
     ],
     minArrivalBeforeDepartureMinutes: 60,
+    defaultReturnBufferMinutes: 30,
+    returnBufferOptions: [
+      { label: "15 min (carry-on only)", minutes: 15 },
+      { label: "30 min", minutes: 30 },
+      { label: "45 min (checked bag)", minutes: 45 },
+      { label: "1 hr (international / customs)", minutes: 60 },
+    ],
+    minReadyAfterArrivalMinutes: 15,
     fare: { maxTotal: 40, note: "usually cheaper on Lyft" },
     departureNoun: "flight",
+    placePhrase: "the airport",
   },
   {
     id: "amtrak",
@@ -82,9 +113,16 @@ export const DESTINATIONS: Destination[] = [
       { label: "45 min", minutes: 45 },
     ],
     minArrivalBeforeDepartureMinutes: 15,
+    defaultReturnBufferMinutes: 10,
+    returnBufferOptions: [
+      { label: "10 min", minutes: 10 },
+      { label: "20 min", minutes: 20 },
+    ],
+    minReadyAfterArrivalMinutes: 5,
     // TODO: set real fare range
     fare: { maxTotal: 15, minTotal: 10 },
     departureNoun: "train",
+    placePhrase: "the station",
   },
   {
     id: "greyhound",
@@ -102,9 +140,16 @@ export const DESTINATIONS: Destination[] = [
       { label: "45 min", minutes: 45 },
     ],
     minArrivalBeforeDepartureMinutes: 15,
+    defaultReturnBufferMinutes: 10,
+    returnBufferOptions: [
+      { label: "10 min", minutes: 10 },
+      { label: "20 min", minutes: 20 },
+    ],
+    minReadyAfterArrivalMinutes: 5,
     // TODO: set real fare range
     fare: { maxTotal: 15, minTotal: 10 },
     departureNoun: "bus",
+    placePhrase: "the station",
   },
 ];
 

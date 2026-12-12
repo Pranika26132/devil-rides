@@ -1,7 +1,14 @@
 // Pure matching logic: trip windows, ride ranking, group windows, fare splits.
 // No database or React code here, so it is easy to unit test.
+//
+// Two directions:
+//   "to"   Duke → airport/station. The deadline is your departure; you pick the
+//          earliest you'd leave. Later rides are better (sleep in).
+//   "from" airport/station → Duke. You can't leave until you've landed and got
+//          your bags; you pick the latest you'd wait. Earlier rides are better.
 
-import { DEFAULT_FLEXIBILITY_MINUTES, EARLY_TIER_MAX_MINUTES } from "./constants";
+import { DEFAULT_FLEXIBILITY_MINUTES, DEFAULT_RETURN_WAIT_MINUTES, EARLY_TIER_MAX_MINUTES } from "./constants";
+import type { Direction } from "./destinations";
 import { addMinutes, formatDuration, formatTime, minutesBetween } from "./time";
 
 // ── Trip windows ─────────────────────────────────────────────────────────────
@@ -11,19 +18,27 @@ export interface Window {
   latest: Date;
 }
 
-/** latest_leave = departure − buffer − drive time */
+/** Going out: latest_leave = departure − buffer − drive time */
 export function latestLeave(departure: Date, bufferMinutes: number, driveMinutes: number): Date {
   return addMinutes(departure, -(bufferMinutes + driveMinutes));
 }
 
-/** Sensible default for "earliest I'd leave": latest − 2 hrs. */
+/** Going out, default "earliest I'd leave": latest − 2 hrs. */
 export function defaultEarliestLeave(latest: Date): Date {
   return addMinutes(latest, -DEFAULT_FLEXIBILITY_MINUTES);
 }
 
-export type WindowResult =
-  | { ok: true; window: Window }
-  | { ok: false; error: string };
+/** Coming back: earliest_leave = arrival + time to get off and get bags. */
+export function readyToLeave(arrival: Date, exitBufferMinutes: number): Date {
+  return addMinutes(arrival, exitBufferMinutes);
+}
+
+/** Coming back, default "latest I'd wait": ready time + 1 hr. */
+export function defaultLatestWait(ready: Date): Date {
+  return addMinutes(ready, DEFAULT_RETURN_WAIT_MINUTES);
+}
+
+export type WindowResult = { ok: true; window: Window } | { ok: false; error: string };
 
 export function computeWindow(input: {
   departure: Date;
@@ -41,6 +56,17 @@ export function computeWindow(input: {
   return { ok: true, window: { earliest: input.earliestLeave, latest } };
 }
 
+export function computeReturnWindow(input: { arrival: Date; exitBufferMinutes: number; latestLeave: Date }): WindowResult {
+  const earliest = readyToLeave(input.arrival, input.exitBufferMinutes);
+  if (input.latestLeave.getTime() < earliest.getTime()) {
+    return {
+      ok: false,
+      error: `You won't be ready to leave until about ${formatTime(earliest)}. Pick a later "latest I'd wait" time.`,
+    };
+  }
+  return { ok: true, window: { earliest, latest: input.latestLeave } };
+}
+
 /** "between 8:00 and 8:05am" or "at 8:05am" */
 export function formatWindowShort(w: Window): string {
   const a = formatTime(w.earliest);
@@ -51,30 +77,46 @@ export function formatWindowShort(w: Window): string {
   return `between ${sameHalf ? a.slice(0, -2) : a} and ${b}`;
 }
 
-/** "You'll need to leave campus between 8:00 and 8:05am." */
-export function describeWindow(w: Window): string {
-  return `You'll need to leave campus ${formatWindowShort(w)}.`;
+/**
+ * "You'll need to leave campus between 8:00 and 8:05am."
+ * "You can leave the airport between 10:30 and 11:30am."
+ */
+export function describeWindow(w: Window, direction: Direction = "to", placePhrase = "the airport"): string {
+  return direction === "to"
+    ? `You'll need to leave campus ${formatWindowShort(w)}.`
+    : `You can leave ${placePhrase} ${formatWindowShort(w)}.`;
 }
 
 // ── Ranking ──────────────────────────────────────────────────────────────────
 
+/** "early" is the soft tier: a little early going out, a little later coming back. */
 export type Tier = "fits" | "early" | "stretch" | "close";
 
 export const TIER_ORDER: Tier[] = ["fits", "early", "stretch", "close"];
 
-export const TIER_META: Record<Tier, { emoji: string; title: string }> = {
-  fits: { emoji: "✅", title: "Fits your window" },
-  early: { emoji: "🟡", title: "A little early" },
-  stretch: { emoji: "🟠", title: "Stretch" },
-  close: { emoji: "⚠️", title: "Cutting it close" },
-};
+export function tierMeta(tier: Tier, direction: Direction = "to"): { emoji: string; title: string } {
+  switch (tier) {
+    case "fits":
+      return { emoji: "✅", title: "Fits your window" };
+    case "early":
+      return { emoji: "🟡", title: direction === "to" ? "A little early" : "A little later" };
+    case "stretch":
+      return { emoji: "🟠", title: "Stretch" };
+    case "close":
+      return { emoji: "⚠️", title: "Cutting it close" };
+  }
+}
 
 export interface RankContext {
   window: Window;
+  /** Going out: your departure. Coming back: when you land/arrive. */
   departure: Date;
   driveMinutes: number;
-  /** For "cutting it close": minimum minutes to spare at the destination. */
+  /** Going out, "cutting it close": minimum minutes to spare at the destination. */
   minArrivalBeforeDepartureMinutes: number;
+  /** Coming back, "cutting it close": minimum minutes after you arrive. */
+  minReadyAfterArrivalMinutes?: number;
+  direction?: Direction;
   departureNoun?: string; // "flight", "train"…
 }
 
@@ -84,7 +126,10 @@ export interface RankedRide<T> {
   /** Minutes outside the user's window (0 if inside). */
   minutesOff: number;
   label: string;
-  /** For "close" rides: minutes the user would have at the destination. */
+  /**
+   * For "close" rides. Going out: minutes you'd have at the destination before
+   * departure. Coming back: minutes after you land that the ride leaves.
+   */
   spareMinutes?: number;
 }
 
@@ -97,6 +142,19 @@ export function classify(
   if (leaveAt >= earliest && leaveAt <= latest) {
     return { tier: "fits", minutesOff: 0 };
   }
+
+  if ((ctx.direction ?? "to") === "from") {
+    if (leaveAt > latest) {
+      // You'd have to wait longer than you wanted.
+      const off = minutesBetween(latest, leaveAt);
+      return { tier: off <= EARLY_TIER_MAX_MINUTES ? "early" : "stretch", minutesOff: off };
+    }
+    // Leaves before you said you'd be ready: only if it's still after you land.
+    const afterArrival = minutesBetween(ctx.departure, leaveAt);
+    if (afterArrival < (ctx.minReadyAfterArrivalMinutes ?? 15)) return null;
+    return { tier: "close", minutesOff: minutesBetween(leaveAt, earliest), spareMinutes: afterArrival };
+  }
+
   if (leaveAt < earliest) {
     const off = minutesBetween(leaveAt, earliest);
     return { tier: off <= EARLY_TIER_MAX_MINUTES ? "early" : "stretch", minutesOff: off };
@@ -110,10 +168,11 @@ export function classify(
 
 /**
  * Rank rides for a user's trip into tiers. Within each tier, rides closest to
- * the window come first. Inside the window, later rides come first (people
- * prefer sleeping in).
+ * the window come first. Inside the window, going out prefers later rides
+ * (sleep in); coming back prefers earlier rides (less waiting).
  */
 export function rankRides<T extends { leaveAt: Date }>(rides: T[], ctx: RankContext): RankedRide<T>[] {
+  const direction = ctx.direction ?? "to";
   const noun = ctx.departureNoun ?? "departure";
   const ranked: RankedRide<T>[] = [];
   for (const ride of rides) {
@@ -126,9 +185,11 @@ export function rankRides<T extends { leaveAt: Date }>(rides: T[], ctx: RankCont
     const t = TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier);
     if (t !== 0) return t;
     if (a.minutesOff !== b.minutesOff) return a.minutesOff - b.minutesOff;
-    return b.ride.leaveAt.getTime() - a.ride.leaveAt.getTime();
+    const diff = b.ride.leaveAt.getTime() - a.ride.leaveAt.getTime();
+    return direction === "to" ? diff : -diff;
   });
 
+  const softWord = direction === "to" ? "earlier" : "later";
   const hasBetterThanStretch = ranked.some((r) => r.tier === "fits" || r.tier === "early");
   let firstStretch = true;
   for (const r of ranked) {
@@ -137,26 +198,39 @@ export function rankRides<T extends { leaveAt: Date }>(rides: T[], ctx: RankCont
         r.label = "Fits your window";
         break;
       case "early":
-        r.label = `${formatDuration(r.minutesOff)} earlier than you wanted`;
+        r.label = `${formatDuration(r.minutesOff)} ${softWord} than you wanted`;
         break;
       case "stretch":
         r.label =
           firstStretch && !hasBetterThanStretch
-            ? `${formatDuration(r.minutesOff)} earlier — but it's the closest ride`
-            : `${formatDuration(r.minutesOff)} earlier than you wanted`;
+            ? `${formatDuration(r.minutesOff)} ${softWord} — but it's the closest ride`
+            : `${formatDuration(r.minutesOff)} ${softWord} than you wanted`;
         firstStretch = false;
         break;
       case "close":
-        r.label = `Leaves ${formatDuration(r.minutesOff)} after your latest time — you'd arrive only ${formatDuration(r.spareMinutes!)} before your ${noun}`;
+        r.label =
+          direction === "to"
+            ? `Leaves ${formatDuration(r.minutesOff)} after your latest time — you'd arrive only ${formatDuration(r.spareMinutes!)} before your ${noun}`
+            : `Leaves ${formatDuration(r.minutesOff)} before you said you'd be ready — only ${formatDuration(r.spareMinutes!)} after your ${noun} gets in`;
         break;
     }
   }
   return ranked;
 }
 
-/** "This leaves 1 hr earlier than you wanted — join anyway?" (null if it fits). */
-export function joinConfirmMessage(r: { tier: Tier; minutesOff: number; spareMinutes?: number }, noun = "departure"): string | null {
+/** "This leaves 1 hr earlier than you wanted. Join anyway?" (null if it fits). */
+export function joinConfirmMessage(
+  r: { tier: Tier; minutesOff: number; spareMinutes?: number },
+  noun = "departure",
+  direction: Direction = "to",
+): string | null {
   if (r.tier === "fits") return null;
+  if (direction === "from") {
+    if (r.tier === "close") {
+      return `This leaves ${formatDuration(r.spareMinutes!)} after your ${noun} gets in, before you said you'd be ready. Join anyway?`;
+    }
+    return `You'd wait ${formatDuration(r.minutesOff)} longer than you wanted. Join anyway?`;
+  }
   if (r.tier === "close") {
     return `This leaves ${formatDuration(r.minutesOff)} after your latest time. You'd get there about ${formatDuration(r.spareMinutes!)} before your ${noun}. Join anyway?`;
   }
@@ -185,16 +259,23 @@ export type GroupWindow =
   | {
       ok: false;
       conflicts: Conflict[];
-      /** Fallback: the earliest deadline, so nobody misses their departure. */
+      /**
+       * Fallback. Going out: the earliest deadline, so nobody misses their
+       * departure. Coming back: when the last person is ready.
+       */
       suggested: Date;
     };
 
-export function groupWindow(members: MemberWindow[]): GroupWindow | null {
+/**
+ * Intersection of everyone's windows. Suggested time: going out, the latest
+ * time that works (sleep in); coming back, the earliest (nobody waits around).
+ */
+export function groupWindow(members: MemberWindow[], direction: Direction = "to"): GroupWindow | null {
   if (members.length === 0) return null;
   const earliest = new Date(Math.max(...members.map((m) => m.earliest.getTime())));
   const latest = new Date(Math.min(...members.map((m) => m.latest.getTime())));
   if (earliest <= latest) {
-    return { ok: true, earliest, latest, suggested: latest };
+    return { ok: true, earliest, latest, suggested: direction === "to" ? latest : earliest };
   }
   const conflicts: Conflict[] = [];
   for (const a of members) {
@@ -206,10 +287,10 @@ export function groupWindow(members: MemberWindow[]): GroupWindow | null {
     }
   }
   conflicts.sort((x, y) => y.gapMinutes - x.gapMinutes);
-  return { ok: false, conflicts, suggested: latest };
+  return { ok: false, conflicts, suggested: direction === "to" ? latest : earliest };
 }
 
-/** "Sam has to leave by 7:30am, but Alex can't leave until 8:00am (30 min gap)." */
+/** "Sam has to leave by 7:30am, but Alex can't leave until 8:00am (30 min apart)." */
 export function describeConflict(c: Conflict): string {
   return `${c.a.name} has to leave by ${formatTime(c.a.latest)}, but ${c.b.name} can't leave until ${formatTime(c.b.earliest)} (${formatDuration(c.gapMinutes)} apart).`;
 }
@@ -221,7 +302,7 @@ export function wouldConflict(members: MemberWindow[], newcomer: MemberWindow): 
   return Boolean(after && !after.ok && (before === null || before.ok));
 }
 
-/** The time inside `w` closest to `t` — used for the one-tap "shift time" action. */
+/** The time inside `w` closest to `t`, used for the one-tap "shift time" action. */
 export function nearestTimeInWindow(t: Date, w: Window): Date {
   if (t < w.earliest) return w.earliest;
   if (t > w.latest) return w.latest;

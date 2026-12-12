@@ -1,4 +1,4 @@
-import type { Destination } from "@/lib/destinations";
+import type { Destination, Direction } from "@/lib/destinations";
 import { splitFare } from "@/lib/matching";
 
 /**
@@ -9,10 +9,12 @@ export default function FareEstimate({
   destination,
   people,
   capacity,
+  direction = "to",
 }: {
   destination: Destination;
   people: number;
   capacity?: number;
+  direction?: Direction;
 }) {
   const { maxTotal, minTotal, note } = destination.fare;
   const range = minTotal ? `~$${minTotal}–${maxTotal}` : `up to ~$${maxTotal}`;
@@ -20,7 +22,9 @@ export default function FareEstimate({
   return (
     <div className="text-sm">
       <p>
-        <span className="font-semibold">Duke → {destination.shortName}:</span> {range} total with tip
+        <span className="font-semibold">
+          {direction === "from" ? `${destination.shortName} → Duke` : `Duke → ${destination.shortName}`}:
+        </span> {range} total with tip
         {note && <span className="text-muted"> ({note})</span>}.
       </p>
       {people >= 2 ? (

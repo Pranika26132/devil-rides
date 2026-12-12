@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MATCH_SEARCH_HOURS } from "./constants";
+import type { Direction } from "./destinations";
 import { paramsToTrip, parseTrip, type TripFields } from "./trip";
 import type { MemberWindow } from "./matching";
 import type { Profile, Ride, RideMember } from "./types";
@@ -12,7 +13,7 @@ export interface RideWithMembers extends Ride {
 }
 
 const RIDE_SELECT =
-  "id, creator_id, destination, leave_at, capacity, status, created_at, " +
+  "id, creator_id, destination, direction, leave_at, capacity, status, created_at, " +
   "ride_members(ride_id, user_id, trip_id, earliest_leave, latest_leave, departure_at, joined_at, profiles(first_name, class_year))";
 
 type RawRide = Ride & {
@@ -29,20 +30,33 @@ function normalize(r: RawRide): RideWithMembers {
   };
 }
 
-/** Open rides to a destination leaving in the 24 hours before a departure. */
+/**
+ * The time range to search. Going out: the 24 hours before your departure.
+ * Coming back: from when you land until 24 hours later.
+ */
+export function searchRange(direction: Direction, departure: Date): { from: Date; to: Date } {
+  const span = MATCH_SEARCH_HOURS * 3600_000;
+  return direction === "from"
+    ? { from: departure, to: new Date(departure.getTime() + span) }
+    : { from: new Date(departure.getTime() - span), to: departure };
+}
+
+/** Open rides to/from a destination in the search range. */
 export async function loadCandidateRides(
   supabase: SupabaseClient,
   destination: string,
   departure: Date,
+  direction: Direction = "to",
 ): Promise<RideWithMembers[]> {
-  const from = new Date(departure.getTime() - MATCH_SEARCH_HOURS * 3600_000);
+  const { from, to } = searchRange(direction, departure);
   const { data, error } = await supabase
     .from("rides")
     .select(RIDE_SELECT)
     .eq("destination", destination)
+    .eq("direction", direction)
     .eq("status", "open")
     .gte("leave_at", from.toISOString())
-    .lt("leave_at", departure.toISOString())
+    .lt("leave_at", to.toISOString())
     .gte("leave_at", new Date().toISOString())
     .order("leave_at")
     .limit(100);
@@ -55,12 +69,14 @@ export async function loadPublicRides(
   supabase: SupabaseClient,
   destination: string,
   departure: Date,
+  direction: Direction = "to",
 ): Promise<RideWithMembers[]> {
-  const from = new Date(departure.getTime() - MATCH_SEARCH_HOURS * 3600_000);
+  const { from, to } = searchRange(direction, departure);
   const { data, error } = await supabase.rpc("public_rides", {
     p_destination: destination,
     p_from: from.toISOString(),
-    p_to: departure.toISOString(),
+    p_to: to.toISOString(),
+    p_direction: direction,
   });
   if (error) throw new Error(error.message);
   type Row = {
@@ -75,6 +91,7 @@ export async function loadPublicRides(
     id: r.id,
     creator_id: null,
     destination,
+    direction,
     leave_at: r.leave_at,
     capacity: r.capacity,
     status: "open" as const,
@@ -146,6 +163,7 @@ export async function ensureTrip(supabase: SupabaseClient, userId: string, tripQ
   const row = {
     user_id: userId,
     destination: fields.destination,
+    direction: fields.direction,
     departure_at: parsed.departure.toISOString(),
     buffer_min: parsed.bufferMinutes,
     earliest_leave: parsed.window.earliest.toISOString(),
@@ -157,6 +175,7 @@ export async function ensureTrip(supabase: SupabaseClient, userId: string, tripQ
     .select("id")
     .eq("user_id", userId)
     .eq("destination", row.destination)
+    .eq("direction", row.direction)
     .eq("departure_at", row.departure_at)
     .eq("earliest_leave", row.earliest_leave)
     .eq("latest_leave", row.latest_leave)

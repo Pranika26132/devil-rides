@@ -8,9 +8,9 @@
 // Seed users have emails like seed.alex@duke.edu. No emails are sent:
 // accounts are created already confirmed, and nobody can sign in as them.
 //
-// Then sign in as yourself and add a trip: RDU, that date, 10:00 flight,
-// earliest 8:00. You'll see every tier: fits, a little early, stretch, and
-// cutting it close.
+// Then add a trip: Leaving Duke → RDU, that date, 10:00 flight, earliest 8:00.
+// Or: Back to Duke ← RDU, that date, flight lands 15:00. Either way you'll see
+// every tier.
 
 import { createClient } from "@supabase/supabase-js";
 import { config } from "dotenv";
@@ -54,11 +54,13 @@ async function removeSeedUsers() {
 interface SeedRide {
   name: string;
   year: number | null;
-  /** Their own departure, as HH:MM on `date`. */
+  /** Their own departure (or arrival, for return rides), as HH:MM on `date`. */
   departure: string;
-  /** Proposed leave time HH:MM (may be the previous evening if it ends with "-1"). */
+  /** Proposed leave time HH:MM. */
   leave: string;
   destination?: string;
+  /** "from" = coming back to Duke. Default "to". */
+  direction?: "to" | "from";
   capacity?: 4 | 6;
   /** Extra riders already in the ride. */
   riders?: { name: string; year: number | null }[];
@@ -75,10 +77,20 @@ const RIDES: SeedRide[] = [
   { name: "Casey", year: 2028, departure: "11:00", leave: "08:30" },
   { name: "Morgan", year: 2026, departure: "11:30", leave: "08:45" },
   { name: "Devon", year: 2027, departure: "12:00", leave: "09:45", destination: "amtrak" },
+
+  // Back to Duke. A 3:00pm RDU landing (ready 3:30, waits until 4:30) sees:
+  //   3:30 & 4:15 fits · 5:00 a little later · 6:30 stretch · 3:20 cutting it close · 3:10 hidden
+  { name: "Avery", year: 2027, departure: "15:00", leave: "15:30", direction: "from", riders: [{ name: "Noah", year: 2028 }] },
+  { name: "Quinn", year: 2026, departure: "15:45", leave: "16:15", direction: "from" },
+  { name: "Harper", year: 2029, departure: "16:30", leave: "17:00", direction: "from" },
+  { name: "Rowan", year: 2028, departure: "18:00", leave: "18:30", direction: "from" },
+  { name: "Emery", year: 2027, departure: "14:50", leave: "15:20", direction: "from" },
+  { name: "Sky", year: 2026, departure: "14:40", leave: "15:10", direction: "from" },
 ];
 
 const DRIVE: Record<string, number> = { rdu: 25, amtrak: 10, greyhound: 10 };
 const BUFFER: Record<string, number> = { rdu: 90, amtrak: 20, greyhound: 20 };
+const RETURN_BUFFER: Record<string, number> = { rdu: 30, amtrak: 10, greyhound: 10 };
 
 async function createSeedUser(name: string, year: number | null) {
   const email = `seed.${name.toLowerCase()}.${Math.random().toString(36).slice(2, 7)}@duke.edu`;
@@ -96,18 +108,25 @@ async function createSeedUser(name: string, year: number | null) {
   return id;
 }
 
-async function createTrip(userId: string, destination: string, departureHHMM: string) {
+async function createTrip(userId: string, destination: string, departureHHMM: string, direction: "to" | "from" = "to") {
   const departure = easternToDate(date, departureHHMM);
-  const latest = addMinutes(departure, -(BUFFER[destination] + DRIVE[destination]));
-  const earliest = addMinutes(latest, -120);
+  let earliest: Date, latest: Date;
+  if (direction === "from") {
+    earliest = addMinutes(departure, RETURN_BUFFER[destination]);
+    latest = addMinutes(earliest, 60);
+  } else {
+    latest = addMinutes(departure, -(BUFFER[destination] + DRIVE[destination]));
+    earliest = addMinutes(latest, -120);
+  }
   const { data } = await must(
     admin
       .from("trips")
       .insert({
         user_id: userId,
         destination,
+        direction,
         departure_at: departure.toISOString(),
-        buffer_min: BUFFER[destination],
+        buffer_min: direction === "from" ? RETURN_BUFFER[destination] : BUFFER[destination],
         earliest_leave: earliest.toISOString(),
         latest_leave: latest.toISOString(),
       })
@@ -131,13 +150,14 @@ async function main() {
   for (const r of RIDES) {
     const destination = r.destination ?? "rdu";
     const creator = await createSeedUser(r.name, r.year);
-    const trip = await createTrip(creator, destination, r.departure);
+    const trip = await createTrip(creator, destination, r.departure, r.direction);
     const { data: ride } = await must(
       admin
         .from("rides")
         .insert({
           creator_id: creator,
           destination,
+          direction: r.direction ?? "to",
           leave_at: easternToDate(date, r.leave).toISOString(),
           capacity: r.capacity ?? 4,
         })
@@ -147,7 +167,7 @@ async function main() {
     const members = [{ user: creator, trip }];
     for (const extra of r.riders ?? []) {
       const uid = await createSeedUser(extra.name, extra.year);
-      members.push({ user: uid, trip: await createTrip(uid, destination, r.departure) });
+      members.push({ user: uid, trip: await createTrip(uid, destination, r.departure, r.direction) });
     }
     await must(
       admin.from("ride_members").insert(
@@ -161,10 +181,11 @@ async function main() {
         })),
       ),
     );
-    console.log(`  ${destination.padEnd(7)} ${r.leave}  ${r.name}${r.riders ? ` +${r.riders.length}` : ""}`);
+    console.log(`  ${(r.direction === "from" ? "← " : "→ ") + destination.padEnd(7)} ${r.leave}  ${r.name}${r.riders ? ` +${r.riders.length}` : ""}`);
   }
   console.log(`\nSeeded ${RIDES.length} rides for ${date}.`);
-  console.log("Now sign in and add a trip: RDU Airport, that date, 10:00 flight, earliest 8:00.");
+  console.log("Now add a trip: Leaving Duke → RDU Airport, that date, 10:00 flight, earliest 8:00.");
+  console.log("Or: Back to Duke ← RDU Airport, that date, flight lands 15:00.");
 }
 
 main().catch((e) => {

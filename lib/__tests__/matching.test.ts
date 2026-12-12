@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { getDestination } from "../destinations";
 import {
   classify,
+  computeReturnWindow,
   computeWindow,
+  defaultLatestWait,
   defaultEarliestLeave,
   describeConflict,
   describeWindow,
@@ -12,6 +14,7 @@ import {
   latestLeave,
   nearestTimeInWindow,
   rankRides,
+  readyToLeave,
   splitFare,
   wouldConflict,
   type MemberWindow,
@@ -301,5 +304,82 @@ describe("fares", () => {
   it("estimates savings versus everyone riding alone", () => {
     expect(groupSavings(40, 1)).toBe(0);
     expect(groupSavings(40, 3)).toBe(80);
+  });
+});
+
+describe("coming back to Duke (direction: from)", () => {
+  // 3:00pm RDU landing, 30 min to get bags → ready 3:30; default wait 1 hr → 4:30.
+  const arrival = t("15:00");
+  const ready = readyToLeave(arrival, rdu.defaultReturnBufferMinutes);
+  const ctx: RankContext = {
+    window: { earliest: ready, latest: defaultLatestWait(ready) },
+    departure: arrival,
+    driveMinutes: rdu.driveMinutes,
+    minArrivalBeforeDepartureMinutes: rdu.minArrivalBeforeDepartureMinutes,
+    minReadyAfterArrivalMinutes: rdu.minReadyAfterArrivalMinutes,
+    direction: "from",
+    departureNoun: "flight",
+  };
+
+  it("computes the return window: ready 3:30, wait until 4:30", () => {
+    expect(formatTime(ctx.window.earliest)).toBe("3:30pm");
+    expect(formatTime(ctx.window.latest)).toBe("4:30pm");
+    expect(describeWindow(ctx.window, "from", "the airport")).toBe("You can leave the airport between 3:30 and 4:30pm.");
+  });
+
+  it("rejects a latest-wait time before you're ready", () => {
+    expect(computeReturnWindow({ arrival, exitBufferMinutes: 30, latestLeave: t("15:20") }).ok).toBe(false);
+    expect(computeReturnWindow({ arrival, exitBufferMinutes: 30, latestLeave: t("15:30") }).ok).toBe(true);
+  });
+
+  it("ranks rides mirrored: fits (earliest first) → a little later → stretch → cutting it close", () => {
+    const ranked = rankRides(rides("16:00", "15:30", "17:00", "18:30", "15:20", "15:10"), ctx);
+    expect(ranked.map((r) => [r.ride.id, r.tier])).toEqual([
+      ["15:30", "fits"],
+      ["16:00", "fits"],
+      ["17:00", "early"], // 30 min later than 4:30
+      ["18:30", "stretch"], // 2 hrs later
+      ["15:20", "close"], // 20 min after landing, 10 min before ready
+    ]);
+    // 3:10 leaves only 10 min after landing → hidden (min 15).
+    expect(ranked.find((r) => r.ride.id === "15:10")).toBeUndefined();
+  });
+
+  it("labels return-trip tiers", () => {
+    const byId = Object.fromEntries(rankRides(rides("17:00", "18:30", "15:20"), ctx).map((r) => [r.ride.id, r]));
+    expect(byId["17:00"].label).toBe("30 min later than you wanted");
+    expect(byId["18:30"].label).toBe("2 hrs later than you wanted");
+    expect(byId["15:20"].label).toBe("Leaves 10 min before you said you'd be ready — only 20 min after your flight gets in");
+    expect(joinConfirmMessage(byId["17:00"], "flight", "from")).toBe("You'd wait 30 min longer than you wanted. Join anyway?");
+  });
+
+  it("labels the only far-off ride as the closest one", () => {
+    const ranked = rankRides(rides("19:00"), ctx);
+    expect(ranked[0].label).toBe("2 hrs 30 min later — but it's the closest ride");
+  });
+
+  it("suggests the EARLIEST shared time for return groups", () => {
+    const m = (name: string, a: string, b: string): MemberWindow => ({ userId: name, name, earliest: t(a), latest: t(b) });
+    const g = groupWindow([m("Alex", "15:30", "16:30"), m("Sam", "16:00", "17:00")], "from");
+    expect(g?.ok && formatTime(g.suggested)).toBe("4:00pm");
+    // Conflict fallback: wait for the last person to be ready.
+    const c = groupWindow([m("Alex", "15:30", "16:00"), m("Sam", "17:00", "18:00")], "from");
+    expect(c && !c.ok && formatTime(c.suggested)).toBe("5:00pm");
+  });
+
+  it("handles a late-night arrival with rides after midnight", () => {
+    const land = t("23:30");
+    const w = { earliest: readyToLeave(land, 30), latest: defaultLatestWait(readyToLeave(land, 30)) }; // 12:00–1:00am
+    const ranked = rankRides(
+      [
+        { id: "12:15am", leaveAt: t("00:15", "2026-12-15") },
+        { id: "1:30am", leaveAt: t("01:30", "2026-12-15") },
+      ],
+      { ...ctx, window: w, departure: land },
+    );
+    expect(ranked.map((r) => [r.ride.id, r.tier])).toEqual([
+      ["12:15am", "fits"],
+      ["1:30am", "early"],
+    ]);
   });
 });

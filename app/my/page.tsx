@@ -82,13 +82,16 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
               <li key={t.id} className="card space-y-3">
                 <div>
                   <p className="text-sm font-semibold text-duke">
-                    {dest?.name ?? t.destination} · {formatDate(new Date(t.departure_at))}
+                    {t.direction === "from" ? `${dest?.name ?? t.destination} → Duke` : `Duke → ${dest?.name ?? t.destination}`} ·{" "}
+                    {formatDate(new Date(t.departure_at))}
                   </p>
                   <p className="text-lg font-bold text-duke-navy">
-                    {formatTime(new Date(t.departure_at))} {dest?.departureNoun}
+                    {t.direction === "from"
+                      ? `${dest?.kind === "airport" ? "Lands" : "Arrives"} ${formatTime(new Date(t.departure_at))}`
+                      : `${formatTime(new Date(t.departure_at))} ${dest?.departureNoun ?? ""}`}
                   </p>
                   <p className="text-sm text-muted">
-                    Leave campus {formatWindowShort(window)}
+                    Leave {t.direction === "from" ? (dest?.placePhrase ?? "") : "campus"} {formatWindowShort(window)}
                   </p>
                 </div>
                 {ride ? (

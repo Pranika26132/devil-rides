@@ -209,8 +209,37 @@ describe("privacy and rides", () => {
     expect(n).toBe(0);
   });
 
+  it("return trips (back to Duke) only match return rides", async () => {
+    const returnTripSql = `
+      insert into public.trips (user_id, destination, direction, departure_at, buffer_min, earliest_leave, latest_leave)
+      values (auth.uid(), 'rdu', 'from',
+              date_trunc('day', now() at time zone 'America/New_York') at time zone 'America/New_York' + interval '1 day 15 hours',
+              30,
+              date_trunc('day', now() at time zone 'America/New_York') at time zone 'America/New_York' + interval '1 day 15 hours 30 minutes',
+              date_trunc('day', now() at time zone 'America/New_York') at time zone 'America/New_York' + interval '1 day 16 hours 30 minutes')
+      returning id`;
+    const samReturn = (await as<{ id: string }>("sam", returnTripSql))[0].id;
+    const ret = (await as<{ id: string }>("sam", "select public.create_ride($1) as id", [samReturn]))[0].id;
+    // Defaults to the earliest (ready) time for return rides.
+    const [ride] = await as<{ direction: string; leave_at: Date; earliest_leave: Date }>(
+      "sam",
+      "select r.direction, r.leave_at, t.earliest_leave from public.rides r, public.trips t where r.id = $1 and t.id = $2",
+      [ret, samReturn],
+    );
+    expect(ride.direction).toBe("from");
+    expect(new Date(ride.leave_at).getTime()).toBe(new Date(ride.earliest_leave).getTime());
+    // An outbound trip can't join a return ride.
+    const dTrip2 = (await as<{ id: string }>("d" as Who, tripSql))[0].id;
+    await expect(as("d" as Who, "select public.join_ride($1, $2)", [ret, dTrip2])).rejects.toThrow(/somewhere else/);
+    // Public list filters by direction.
+    const outbound = await as<{ id: string }>("anon", "select id from public.public_rides('rdu', now(), now() + interval '3 days')");
+    const inbound = await as<{ id: string }>("anon", "select id from public.public_rides('rdu', now(), now() + interval '3 days', 'from')");
+    expect(outbound.map((r) => r.id)).not.toContain(ret);
+    expect(inbound.map((r) => r.id)).toContain(ret);
+  });
+
   it("rate-limits trip creation", async () => {
-    // Alex already has 1 trip; 9 more are allowed, the 11th is rejected.
+    // Alex already has 1 trip in the last hour; 9 more are allowed, the 11th is rejected.
     for (let i = 0; i < 9; i++) await as("alex", tripSql);
     await expect(as("alex", tripSql)).rejects.toThrow(/too quickly/);
   });

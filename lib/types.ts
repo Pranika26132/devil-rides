@@ -1,5 +1,7 @@
 // Row shapes returned by Supabase (hand-written to keep setup simple).
 
+import type { Direction } from "./destinations";
+
 export type ContactKind = "duke_email" | "phone" | "instagram" | "other";
 
 export interface Profile {
@@ -19,6 +21,7 @@ export interface Trip {
   id: string;
   user_id: string;
   destination: string;
+  direction: Direction;
   departure_at: string;
   buffer_min: number;
   earliest_leave: string;
@@ -30,6 +33,7 @@ export interface Ride {
   id: string;
   creator_id: string | null;
   destination: string;
+  direction: Direction;
   leave_at: string;
   capacity: number;
   status: "open" | "closed";

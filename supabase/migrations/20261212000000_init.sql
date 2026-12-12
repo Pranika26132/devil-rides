@@ -82,14 +82,21 @@ create table public.trips (
   id              uuid primary key default gen_random_uuid(),
   user_id         uuid not null references public.profiles (id) on delete cascade,
   destination     text not null check (char_length(destination) between 1 and 40),
+  -- 'to' = Duke → destination; 'from' = destination → Duke.
+  direction       text not null default 'to' check (direction in ('to', 'from')),
+  -- Going out: departure time. Coming back: arrival (landing) time.
   departure_at    timestamptz not null,
+  -- Going out: time at the airport before departure. Coming back: time to get bags.
   buffer_min      integer not null check (buffer_min between 0 and 360),
   earliest_leave  timestamptz not null,
   latest_leave    timestamptz not null,
   created_at      timestamptz not null default now(),
   check (earliest_leave <= latest_leave),
-  check (latest_leave < departure_at),
-  check (departure_at - earliest_leave <= interval '24 hours')
+  check (
+    (direction = 'to'   and latest_leave < departure_at and departure_at - earliest_leave <= interval '24 hours')
+    or
+    (direction = 'from' and earliest_leave >= departure_at and latest_leave - departure_at <= interval '24 hours')
+  )
 );
 create index trips_user_idx on public.trips (user_id);
 
@@ -98,12 +105,13 @@ create table public.rides (
   -- Nullable: if the creator deletes their account, another member takes over.
   creator_id   uuid references public.profiles (id) on delete set null,
   destination  text not null check (char_length(destination) between 1 and 40),
+  direction    text not null default 'to' check (direction in ('to', 'from')),
   leave_at     timestamptz not null,
   capacity     smallint not null default 4 check (capacity in (4, 6)),
   status       text not null default 'open' check (status in ('open', 'closed')),
   created_at   timestamptz not null default now()
 );
-create index rides_dest_time_idx on public.rides (destination, leave_at);
+create index rides_dest_time_idx on public.rides (destination, direction, leave_at);
 
 create table public.ride_members (
   ride_id         uuid not null references public.rides (id) on delete cascade,
@@ -338,8 +346,12 @@ begin
     raise exception 'You''re already in a ride for this trip. Leave it first.';
   end if;
 
-  insert into public.rides (creator_id, destination, leave_at, capacity)
-  values (auth.uid(), t.destination, coalesce(p_leave_at, t.latest_leave), coalesce(p_capacity, 4))
+  -- Default time: going out, the latest you can leave (sleep in);
+  -- coming back, as soon as you're ready (no waiting around).
+  insert into public.rides (creator_id, destination, direction, leave_at, capacity)
+  values (auth.uid(), t.destination, t.direction,
+          coalesce(p_leave_at, case when t.direction = 'from' then t.earliest_leave else t.latest_leave end),
+          coalesce(p_capacity, 4))
   returning id into new_id;
 
   insert into public.ride_members (ride_id, user_id, trip_id, earliest_leave, latest_leave, departure_at)
@@ -377,7 +389,9 @@ begin
 
   select * into t from public.trips where id = p_trip_id and user_id = auth.uid();
   if not found then raise exception 'Trip not found.'; end if;
-  if t.destination <> r.destination then raise exception 'This ride goes somewhere else.'; end if;
+  if t.destination <> r.destination or t.direction <> r.direction then
+    raise exception 'This ride goes somewhere else.';
+  end if;
 
   if exists (select 1 from public.ride_members where ride_id = r.id and user_id = auth.uid()) then
     return; -- already in it
@@ -461,7 +475,8 @@ begin
   select * into t from public.trips where id = p_trip_id and user_id = auth.uid();
   if not found then raise exception 'Trip not found.'; end if;
   if not exists (select 1 from public.rides
-                 where id = p_ride_id and status = 'open' and destination = t.destination) then
+                 where id = p_ride_id and status = 'open'
+                   and destination = t.destination and direction = t.direction) then
     raise exception 'Ride not found.';
   end if;
   insert into public.ride_interest (ride_id, user_id, trip_id, earliest_leave, latest_leave)
@@ -476,7 +491,12 @@ $$;
 
 -- Ride list for visitors who haven't signed in yet: times and seat counts
 -- only. No names, no user ids.
-create or replace function public.public_rides(p_destination text, p_from timestamptz, p_to timestamptz)
+create or replace function public.public_rides(
+  p_destination text,
+  p_from timestamptz,
+  p_to timestamptz,
+  p_direction text default 'to'
+)
 returns table (
   id uuid,
   leave_at timestamptz,
@@ -496,6 +516,7 @@ as $$
   left join public.ride_members m on m.ride_id = r.id
   where r.status = 'open'
     and r.destination = p_destination
+    and r.direction = p_direction
     and r.leave_at >= greatest(p_from, now())
     and r.leave_at < p_to
   group by r.id
@@ -525,7 +546,7 @@ revoke execute on function
   public.is_ride_member(uuid),
   public.shares_ride_with(uuid),
   public.public_user_count(),
-  public.public_rides(text, timestamptz, timestamptz)
+  public.public_rides(text, timestamptz, timestamptz, text)
 from public, anon;
 
 grant execute on function
@@ -540,7 +561,7 @@ to authenticated;
 
 grant execute on function
   public.public_user_count(),
-  public.public_rides(text, timestamptz, timestamptz)
+  public.public_rides(text, timestamptz, timestamptz, text)
 to anon, authenticated;
 
 -- Trigger-only functions should not be callable directly.

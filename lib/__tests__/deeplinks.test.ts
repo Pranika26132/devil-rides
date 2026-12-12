@@ -23,4 +23,15 @@ describe("price deep links", () => {
     expect(url.searchParams.get("destination[latitude]")).toBe("35.8801");
     expect(url.searchParams.has("pickup[latitude]")).toBe(false);
   });
+
+  it("coming back: picks up at the airport and drops off at Duke", () => {
+    const { uber, lyft } = priceLinks(rdu, "from");
+    const u = new URL(uber);
+    expect(u.searchParams.get("pickup[latitude]")).toBe("35.8801");
+    expect(u.searchParams.get("pickup[nickname]")).toBe("RDU Airport");
+    expect(u.searchParams.get("dropoff[nickname]")).toBe("Duke University");
+    const l = new URL(lyft);
+    expect(l.searchParams.get("pickup[latitude]")).toBe("35.8801");
+    expect(l.searchParams.get("destination[latitude]")).toBe("36.0014");
+  });
 });

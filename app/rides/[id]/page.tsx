@@ -45,12 +45,18 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
   const expired = isPastEasternDate(leaveAt);
   const count = ride.members.length;
   const full = count >= ride.capacity;
-  const group = groupWindow(memberWindows(ride));
+  const direction = ride.direction;
+  const group = groupWindow(memberWindows(ride), direction);
+  const routeLabel = dest
+    ? direction === "from"
+      ? `${dest.name} → Duke`
+      : `Duke → ${dest.name}`
+    : ride.destination;
 
   const header = (
     <div>
       <p className="text-sm font-semibold text-duke">
-        {dest?.name ?? ride.destination} · {formatDate(leaveAt)}
+        {routeLabel} · {formatDate(leaveAt)}
         {ride.status === "closed" && " · Closed"}
         {expired && " · Past"}
       </p>
@@ -65,8 +71,11 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
       .from("trips")
       .select("*")
       .eq("destination", ride.destination)
-      .gt("departure_at", ride.leave_at)
-      .lt("departure_at", new Date(leaveAt.getTime() + 24 * 3600_000).toISOString())
+      .eq("direction", direction)
+      // Going out: your departure is within 24h after the ride leaves.
+      // Coming back: you land within 24h before the ride leaves.
+      .gt("departure_at", direction === "from" ? new Date(leaveAt.getTime() - 24 * 3600_000).toISOString() : ride.leave_at)
+      .lte("departure_at", direction === "from" ? ride.leave_at : new Date(leaveAt.getTime() + 24 * 3600_000).toISOString())
       .order("departure_at")
       .returns<Trip[]>();
     const trip = myTrips?.[0];
@@ -82,7 +91,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
           <p className="text-sm text-muted">
             {count}/{ride.capacity} people. Contact info is shown once you join.
           </p>
-          {dest && <FareEstimate destination={dest} people={count + 1} capacity={ride.capacity} />}
+          {dest && <FareEstimate destination={dest} people={count + 1} capacity={ride.capacity} direction={direction} />}
         </div>
         {ride.status === "open" && !full && !expired && (
           trip ? (
@@ -140,7 +149,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
         <div className={`card space-y-2 ${group.ok ? "" : "border-amber-300 bg-amber-50/40"}`}>
           {group.ok ? (
             <>
-              <p className="text-sm text-muted">Suggested leave time (latest time that works for everyone)</p>
+              <p className="text-sm text-muted">Suggested leave time ({direction === "from" ? "earliest time everyone's ready" : "latest time that works for everyone"})</p>
               <p className="text-xl font-bold text-duke-navy">{formatTime(group.suggested)}</p>
               {count > 1 && <p className="text-sm text-muted">Everyone can leave {formatWindowShort(group)}.</p>}
             </>
@@ -153,8 +162,17 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
                 ))}
               </ul>
               <p className="text-sm text-amber-900">
-                To make sure nobody misses their {dest?.departureNoun ?? "departure"}, the safest time is{" "}
-                <strong>{formatTime(group.suggested)}</strong>.
+                {direction === "from" ? (
+                  <>
+                    Everyone has landed and is ready by <strong>{formatTime(group.suggested)}</strong>. Leaving then
+                    means some of you wait longer than you wanted.
+                  </>
+                ) : (
+                  <>
+                    To make sure nobody misses their {dest?.departureNoun ?? "departure"}, the safest time is{" "}
+                    <strong>{formatTime(group.suggested)}</strong>.
+                  </>
+                )}
               </p>
             </>
           )}
@@ -292,8 +310,8 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
       {/* Price */}
       {dest && (
         <div className="card space-y-3">
-          <FareEstimate destination={dest} people={count} capacity={ride.capacity} />
-          <PriceButtons destination={dest} />
+          <FareEstimate destination={dest} people={count} capacity={ride.capacity} direction={direction} />
+          <PriceButtons destination={dest} direction={direction} />
           <p className="text-xs text-muted">
             One person books the car for everyone and the others pay them back (Venmo, etc.). Settle up between yourselves.
           </p>
