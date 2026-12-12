@@ -2,7 +2,7 @@
 
 import { getDestination } from "./destinations";
 import { computeWindow, latestLeave, type Window } from "./matching";
-import { addMinutes, easternDateKey, easternToDate, MINUTE } from "./time";
+import { addMinutes, easternDateKey, easternTimeKey, easternToDate, MINUTE } from "./time";
 
 /**
  * The form asks for "earliest I'd leave" as a clock time. Put it on the same
@@ -51,4 +51,62 @@ export function parseTrip(f: TripFields, now: Date = new Date()): ParsedTrip {
   const r = computeWindow({ departure, bufferMinutes: f.bufferMinutes, driveMinutes: dest.driveMinutes, earliestLeave: earliest });
   if (!r.ok) return r;
   return { ok: true, departure, window: r.window, bufferMinutes: f.bufferMinutes };
+}
+
+// ── Trip ⇄ URL ───────────────────────────────────────────────────────────────
+// Visitors can browse rides before signing in, so the trip lives in the URL:
+// /rides?dest=rdu&date=2026-12-14&time=10:00&early=08:00&buf=90&pickup=west
+
+type Params = URLSearchParams | Record<string, string | string[] | undefined>;
+
+function read(p: Params, k: string): string {
+  const v = p instanceof URLSearchParams ? p.get(k) : p[k];
+  return typeof v === "string" ? v : "";
+}
+
+export function tripToParams(f: TripFields): string {
+  const q = new URLSearchParams({
+    dest: f.destination,
+    date: f.date,
+    time: f.departureTime,
+    early: f.earliestTime,
+    buf: String(f.bufferMinutes),
+    pickup: f.pickupSpot,
+  });
+  if (f.pickupSpot === "other" && f.pickupNote) q.set("note", f.pickupNote.slice(0, 80));
+  return q.toString();
+}
+
+export function paramsToTrip(p: Params): TripFields | null {
+  const f: TripFields = {
+    destination: read(p, "dest"),
+    date: read(p, "date"),
+    departureTime: read(p, "time"),
+    earliestTime: read(p, "early"),
+    bufferMinutes: Number(read(p, "buf")),
+    pickupSpot: read(p, "pickup") || "west",
+    pickupNote: read(p, "note") || undefined,
+  };
+  return f.destination && f.date && f.departureTime ? f : null;
+}
+
+/** A saved trip row → form fields (for links from /my). */
+export function tripRowToFields(t: {
+  destination: string;
+  pickup_spot: string;
+  pickup_note: string | null;
+  departure_at: string;
+  buffer_min: number;
+  earliest_leave: string;
+}): TripFields {
+  const dep = new Date(t.departure_at);
+  return {
+    destination: t.destination,
+    pickupSpot: t.pickup_spot,
+    pickupNote: t.pickup_note ?? undefined,
+    date: easternDateKey(dep),
+    departureTime: easternTimeKey(dep),
+    earliestTime: easternTimeKey(new Date(t.earliest_leave)),
+    bufferMinutes: t.buffer_min,
+  };
 }

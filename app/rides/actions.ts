@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile, safeNext } from "@/lib/auth";
-import { friendlyDbError } from "@/lib/rides";
+import { ensureTrip, friendlyDbError } from "@/lib/rides";
 import { easternToDate } from "@/lib/time";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -11,16 +11,32 @@ const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 function back(fd: FormData, fallback: string, params: Record<string, string>) {
   const target = safeNext(str(fd, "back"), fallback);
   const url = new URL(target, "http://x");
+  url.searchParams.delete("intent");
+  url.searchParams.delete("ride");
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   return url.pathname + url.search;
 }
 
+/** Where to send the user back to, with what they were trying to do. */
+function intentUrl(tripQuery: string, intent: string, rideId?: string) {
+  return `/rides?${tripQuery}&intent=${intent}${rideId ? `&ride=${rideId}` : ""}`;
+}
+
 export async function joinRide(fd: FormData) {
-  const { supabase } = await requireProfile();
+  const tripQuery = str(fd, "trip");
   const rideId = str(fd, "ride_id");
+  // Signing in happens here, at the moment of booking.
+  const { supabase, user } = await requireProfile(intentUrl(tripQuery, "join", rideId));
+
+  let tripId = str(fd, "trip_id");
+  if (!tripId) {
+    const t = await ensureTrip(supabase, user.id, tripQuery);
+    if (!t.ok) redirect(back(fd, "/trip/new", { error: t.error }));
+    tripId = t.tripId;
+  }
   const { error } = await supabase.rpc("join_ride", {
     p_ride_id: rideId,
-    p_trip_id: str(fd, "trip_id"),
+    p_trip_id: tripId,
     p_leave_current: fd.get("leave_current") === "1",
   });
   if (error) redirect(back(fd, "/my", { error: friendlyDbError(error.message) }));
@@ -29,13 +45,14 @@ export async function joinRide(fd: FormData) {
 }
 
 export async function expressInterest(fd: FormData) {
-  const { supabase } = await requireProfile();
-  const { error } = await supabase.rpc("express_interest", {
-    p_ride_id: str(fd, "ride_id"),
-    p_trip_id: str(fd, "trip_id"),
-  });
+  const tripQuery = str(fd, "trip");
+  const rideId = str(fd, "ride_id");
+  const { supabase, user } = await requireProfile(intentUrl(tripQuery, "interest", rideId));
+  const t = await ensureTrip(supabase, user.id, tripQuery);
+  if (!t.ok) redirect(back(fd, "/trip/new", { error: t.error }));
+  const { error } = await supabase.rpc("express_interest", { p_ride_id: rideId, p_trip_id: t.tripId });
   if (error) redirect(back(fd, "/my", { error: friendlyDbError(error.message) }));
-  redirect(back(fd, "/my", { notice: "We told the ride's creator you're interested." }));
+  redirect(back(fd, "/my", { notice: "We told the ride's organizer you're interested." }));
 }
 
 export async function withdrawInterest(fd: FormData) {
@@ -45,9 +62,12 @@ export async function withdrawInterest(fd: FormData) {
 }
 
 export async function postRide(fd: FormData) {
-  const { supabase } = await requireProfile();
+  const tripQuery = str(fd, "trip");
   const capacity = Number(str(fd, "capacity")) === 6 ? 6 : 4;
-  const { data, error } = await supabase.rpc("create_ride", { p_trip_id: str(fd, "trip_id"), p_capacity: capacity });
+  const { supabase, user } = await requireProfile(intentUrl(tripQuery, capacity === 6 ? "post-xl" : "post"));
+  const t = await ensureTrip(supabase, user.id, tripQuery);
+  if (!t.ok) redirect(back(fd, "/trip/new", { error: t.error }));
+  const { data, error } = await supabase.rpc("create_ride", { p_trip_id: t.tripId, p_capacity: capacity });
   if (error) redirect(back(fd, "/my", { error: friendlyDbError(error.message) }));
   revalidatePath("/my");
   redirect(`/rides/${data}?posted=1`);

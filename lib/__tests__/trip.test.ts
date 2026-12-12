@@ -48,3 +48,17 @@ describe("trip form parsing", () => {
     expect(resolveEarliest(easternToDate("2026-12-14", "08:05"), "08:30")).toBeNull();
   });
 });
+
+describe("trip URL params", () => {
+  it("round-trips through the URL", async () => {
+    const { tripToParams, paramsToTrip } = await import("../trip");
+    const f = { ...base, pickupSpot: "other", pickupNote: "Swift Ave" };
+    const back = paramsToTrip(new URLSearchParams(tripToParams(f)));
+    expect(back).toEqual(f);
+  });
+
+  it("returns null when required fields are missing", async () => {
+    const { paramsToTrip } = await import("../trip");
+    expect(paramsToTrip({ dest: "rdu" })).toBeNull();
+  });
+});

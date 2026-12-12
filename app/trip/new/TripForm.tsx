@@ -1,14 +1,16 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
 import { DESTINATIONS, PICKUP_SPOTS, getDestination } from "@/lib/destinations";
 import { defaultEarliestLeave, describeWindow, latestLeave } from "@/lib/matching";
 import { easternDateKey, easternTimeKey, easternToDate, formatDate, formatTime } from "@/lib/time";
-import { parseTrip } from "@/lib/trip";
-import { createTrip, type TripState } from "./actions";
+import { parseTrip, tripToParams } from "@/lib/trip";
 
 export default function TripForm({ defaultPickup }: { defaultPickup?: string }) {
-  const [state, action, pending] = useActionState<TripState, FormData>(createTrip, {});
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const [destination, setDestination] = useState("rdu");
   const [pickupSpot, setPickupSpot] = useState(defaultPickup ?? "west");
   const [pickupNote, setPickupNote] = useState("");
@@ -52,7 +54,28 @@ export default function TripForm({ defaultPickup }: { defaultPickup?: string }) 
   }
 
   return (
-    <form action={action} className="space-y-6">
+    <form
+      className="space-y-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!preview?.ok) return;
+        if (pickupSpot === "other" && !pickupNote.trim()) {
+          setError("Tell people where to meet you.");
+          return;
+        }
+        setError(null);
+        const qs = tripToParams({
+          destination,
+          pickupSpot,
+          pickupNote: pickupNote.trim(),
+          date,
+          departureTime,
+          bufferMinutes: bufferMin,
+          earliestTime: effectiveEarliest,
+        });
+        startTransition(() => router.push(`/rides?${qs}`));
+      }}
+    >
       <fieldset className="card space-y-3">
         <legend className="sr-only">Destination</legend>
         <p className="label">Where are you going?</p>
@@ -204,7 +227,7 @@ export default function TripForm({ defaultPickup }: { defaultPickup?: string }) 
         </div>
       )}
 
-      {state.error && <p className="error">{state.error}</p>}
+      {error && <p className="error">{error}</p>}
       <button className="btn-primary w-full text-lg" disabled={pending || !preview?.ok}>
         {pending ? "Finding rides…" : "Find rides"}
       </button>

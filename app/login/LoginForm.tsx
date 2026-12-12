@@ -61,7 +61,7 @@ function Inner({ next, initialError, onRestart }: Props & { onRestart: () => voi
         </div>
         {sendState.error && <p className="error">{sendState.error}</p>}
         <button className="btn-primary w-full" disabled={sending || !looksDuke}>
-          {sending ? "Sending…" : "Email me a sign-in code"}
+          {sending ? "Sending…" : "Email me a sign-in link"}
         </button>
       </form>
     );
@@ -71,13 +71,16 @@ function Inner({ next, initialError, onRestart }: Props & { onRestart: () => voi
     <form action={verifyAction} className="space-y-4">
       <input type="hidden" name="next" value={next} />
       <input type="hidden" name="email" value={sendState.email} />
-      <p className="notice">
-        {sendState.message} Type the code from the email below, or tap the link in it. Check your spam or quarantine
-        folder if you don&apos;t see it.
-      </p>
+      <div className="notice space-y-1">
+        <p className="font-semibold">Check your Duke email.</p>
+        <p>
+          {sendState.message} Open it on this device and tap the link to sign in. It can take a minute. Check spam or
+          quarantine if you don&apos;t see it.
+        </p>
+      </div>
       <div>
         <label htmlFor="code" className="label">
-          Sign-in code
+          Email shows a code instead? Type it here
         </label>
         <input
           id="code"
@@ -86,17 +89,16 @@ function Inner({ next, initialError, onRestart }: Props & { onRestart: () => voi
           autoComplete="one-time-code"
           pattern="[0-9 ]{6,12}"
           required
-          autoFocus
           placeholder="123456"
           className="field text-center text-2xl tracking-[0.4em]"
         />
       </div>
       {verifyState.error && <p className="error">{verifyState.error}</p>}
-      <button className="btn-primary w-full" disabled={verifying}>
-        {verifying ? "Checking…" : "Sign in"}
+      <button className="btn-secondary w-full" disabled={verifying}>
+        {verifying ? "Checking…" : "Sign in with code"}
       </button>
       <button type="button" className="btn-ghost w-full" onClick={onRestart}>
-        Use a different email / send a new code
+        Use a different email / send again
       </button>
     </form>
   );

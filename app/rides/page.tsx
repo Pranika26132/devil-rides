@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import ConfirmButton from "@/components/ConfirmButton";
 import Flash from "@/components/Flash";
-import { requireProfile } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import { getDestination, pickupLabel } from "@/lib/destinations";
 import {
   TIER_META,
@@ -15,9 +14,9 @@ import {
   wouldConflict,
   type RankedRide,
 } from "@/lib/matching";
-import { loadCandidateRides, loadRide, memberNames, memberWindows, type RideWithMembers } from "@/lib/rides";
-import { formatDate, formatTime, isPastEasternDate } from "@/lib/time";
-import type { Trip } from "@/lib/types";
+import { friendlyDbError, loadCandidateRides, loadPublicRides, loadRide, memberNames, memberWindows, type RideWithMembers } from "@/lib/rides";
+import { formatDate, formatTime } from "@/lib/time";
+import { paramsToTrip, parseTrip, tripToParams } from "@/lib/trip";
 import { expressInterest, joinRide, postRide, withdrawInterest } from "./actions";
 
 export const metadata: Metadata = { title: "Rides" };
@@ -26,42 +25,66 @@ type Ranked = RankedRide<RideWithMembers & { leaveAt: Date }>;
 
 export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
   const sp = await searchParams;
-  const tripId = typeof sp.trip === "string" ? sp.trip : "";
-  const back = `/rides?trip=${tripId}`;
-  const { supabase, user, profile } = await requireProfile(back);
+  const fields = paramsToTrip(sp);
+  const parsed = fields ? parseTrip(fields) : null;
 
-  if (!/^[0-9a-f-]{36}$/i.test(tripId)) redirect("/my");
-  const { data: trip } = await supabase.from("trips").select("*").eq("id", tripId).maybeSingle<Trip>();
-  if (!trip) redirect("/my?error=" + encodeURIComponent("Trip not found."));
-
-  const dest = getDestination(trip.destination);
-  const departure = new Date(trip.departure_at);
-  const window = { earliest: new Date(trip.earliest_leave), latest: new Date(trip.latest_leave) };
-
-  if (!dest || isPastEasternDate(departure)) {
+  if (!fields || !parsed || !parsed.ok) {
     return (
       <div className="card space-y-4">
-        <p>This trip has already passed.</p>
+        <p className="font-semibold">{parsed && !parsed.ok ? parsed.error : "Tell us about your trip first."}</p>
         <Link href="/trip/new" className="btn-primary w-full">
-          Add a new trip
+          Add your trip
         </Link>
       </div>
     );
   }
 
-  const [rides, { data: myInterest }, { data: myMembership }] = await Promise.all([
-    loadCandidateRides(supabase, trip.destination, departure),
-    supabase.from("ride_interest").select("ride_id").eq("user_id", user.id),
-    supabase.from("ride_members").select("ride_id").eq("trip_id", trip.id).maybeSingle<{ ride_id: string }>(),
-  ]);
-  const interested = new Set((myInterest ?? []).map((r) => r.ride_id as string));
+  const dest = getDestination(fields.destination)!;
+  const { departure, window } = parsed;
+  const tripQuery = tripToParams(fields);
+  const back = `/rides?${tripQuery}`;
+  const { supabase, user } = await getSessionUser();
 
-  const myRide = myMembership
-    ? (rides.find((r) => r.id === myMembership.ride_id) ?? (await loadRide(supabase, myMembership.ride_id)))
-    : null;
-  // A ride I'm in with a different trip still counts as "mine" for display.
-  const others = rides.filter((r) => r.id !== myRide?.id && !r.members.some((m) => m.user_id === user.id));
+  // Signed in: names and your own ride status. Signed out: times and seat counts.
+  let rides: RideWithMembers[];
+  let myRide: RideWithMembers | null = null;
+  let interested = new Set<string>();
+  let myName = "You";
+  try {
+  if (user) {
+    const [list, { data: myInterest }, { data: profile }, { data: savedTrip }] = await Promise.all([
+      loadCandidateRides(supabase, fields.destination, departure),
+      supabase.from("ride_interest").select("ride_id").eq("user_id", user.id),
+      supabase.from("profiles").select("first_name").eq("id", user.id).maybeSingle<{ first_name: string }>(),
+      supabase
+        .from("trips")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("destination", fields.destination)
+        .eq("departure_at", departure.toISOString())
+        .limit(1)
+        .maybeSingle<{ id: string }>(),
+    ]);
+    rides = list;
+    interested = new Set((myInterest ?? []).map((r) => r.ride_id as string));
+    myName = profile?.first_name ?? "You";
+    myRide = rides.find((r) => r.members.some((m) => m.user_id === user.id)) ?? null;
+    if (!myRide && savedTrip) {
+      const { data: m } = await supabase
+        .from("ride_members")
+        .select("ride_id")
+        .eq("trip_id", savedTrip.id)
+        .maybeSingle<{ ride_id: string }>();
+      if (m) myRide = await loadRide(supabase, m.ride_id);
+    }
+  } else {
+    rides = await loadPublicRides(supabase, fields.destination, departure);
+  }
+  } catch (e) {
+    return <p className="error">{friendlyDbError(e instanceof Error ? e.message : String(e))}</p>;
+  }
 
+  const others = rides.filter((r) => r.id !== myRide?.id);
   const ranked: Ranked[] = rankRides(
     others.map((r) => ({ ...r, leaveAt: new Date(r.leave_at) })),
     {
@@ -73,7 +96,11 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
     },
   );
   const anyFits = ranked.some((r) => r.tier === "fits");
-  const me = { userId: user.id, name: profile.first_name, ...window };
+  const me = { userId: user?.id ?? "me", name: myName, ...window };
+
+  // Coming back from sign-in: finish what they tapped.
+  const intent = typeof sp.intent === "string" ? sp.intent : null;
+  const intentRide = typeof sp.ride === "string" ? ranked.find((r) => r.ride.id === sp.ride) : undefined;
 
   return (
     <div className="space-y-6">
@@ -83,11 +110,36 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
         </p>
         <h1 className="mt-1 text-2xl font-extrabold text-duke-navy">{describeWindow(window)}</h1>
         <p className="mt-1 text-sm text-muted">
-          {formatTime(departure)} {dest.departureNoun} · pickup at {pickupLabel(trip.pickup_spot, trip.pickup_note)}
+          {formatTime(departure)} {dest.departureNoun} · pickup at {pickupLabel(fields.pickupSpot, fields.pickupNote)} ·{" "}
+          <Link href="/trip/new" className="text-duke underline-offset-2 hover:underline">
+            change
+          </Link>
         </p>
       </div>
 
       <Flash sp={sp} />
+
+      {user && (intent === "join" || intent === "interest") && intentRide && !myRide && (
+        <div className="card space-y-3 border-duke bg-duke-50">
+          <p className="font-bold text-duke-navy">
+            You&apos;re signed in. {intent === "join" ? "Finish joining" : "Tell the organizer you're interested in"} the{" "}
+            {formatTime(intentRide.ride.leaveAt)} ride?
+          </p>
+          <RideActions
+            r={intentRide}
+            tripQuery={tripQuery}
+            back={back}
+            inOtherRide={false}
+            interested={false}
+            conflict={wouldConflict(memberWindows(intentRide.ride), me)}
+            noun={dest.departureNoun}
+            only={intent}
+          />
+        </div>
+      )}
+      {user && (intent === "post" || intent === "post-xl") && !myRide && (
+        <PostRideCard tripQuery={tripQuery} back={back} prominent defaultXl={intent === "post-xl"} finishing />
+      )}
 
       {myRide && (
         <Link href={`/rides/${myRide.id}`} className="card block border-duke bg-duke-50">
@@ -99,7 +151,13 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
         </Link>
       )}
 
-      {!myRide && !anyFits && <PostRideCard tripId={trip.id} back={back} prominent />}
+      {!user && (
+        <p className="notice">
+          You can look around without signing in. You&apos;ll confirm your Duke email when you join or post a ride.
+        </p>
+      )}
+
+      {!myRide && !anyFits && !intent && <PostRideCard tripQuery={tripQuery} back={back} prominent />}
 
       {ranked.length === 0 ? (
         <div className="card text-center">
@@ -122,7 +180,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
                 <RideCard
                   key={r.ride.id}
                   r={r}
-                  tripId={trip.id}
+                  tripQuery={tripQuery}
                   back={back}
                   inOtherRide={!!myRide}
                   interested={interested.has(r.ride.id)}
@@ -136,46 +194,71 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
         })
       )}
 
-      {!myRide && anyFits && <PostRideCard tripId={trip.id} back={back} />}
+      {!myRide && anyFits && !intent && <PostRideCard tripQuery={tripQuery} back={back} />}
     </div>
   );
 }
 
-function RideCard({
-  r,
-  tripId,
-  back,
-  inOtherRide,
-  interested,
-  conflict,
-  fare,
-  noun,
-}: {
+interface ActionProps {
   r: Ranked;
-  tripId: string;
+  tripQuery: string;
   back: string;
   inOtherRide: boolean;
   interested: boolean;
   conflict: boolean;
-  fare: number;
   noun: string;
-}) {
+  only?: "join" | "interest";
+}
+
+function RideActions({ r, tripQuery, back, inOtherRide, interested, conflict, noun, only }: ActionProps) {
+  const ride = r.ride;
+  const strip = (s: string | null) => (s ? s.replace(/ Join anyway\?$/, "") + " " : "");
+  let confirm = joinConfirmMessage(r, noun);
+  if (conflict) {
+    confirm = `${strip(confirm)}Your times don't overlap with everyone already in this ride, so the group will need to work out a time. Join anyway?`;
+  }
+  if (inOtherRide) confirm = `${strip(confirm)}You'll leave the ride you're in now. Continue?`;
+
+  return (
+    <div className="flex gap-2">
+      {only !== "interest" && (
+        <form action={joinRide} className="flex-1">
+          <input type="hidden" name="ride_id" value={ride.id} />
+          <input type="hidden" name="trip" value={tripQuery} />
+          <input type="hidden" name="back" value={back} />
+          {inOtherRide && <input type="hidden" name="leave_current" value="1" />}
+          <ConfirmButton
+            className={r.tier === "fits" ? "btn-primary w-full" : "btn-secondary w-full"}
+            message={confirm ?? undefined}
+            pendingText="Joining…"
+          >
+            Join
+          </ConfirmButton>
+        </form>
+      )}
+      {only !== "join" && r.tier !== "fits" && (
+        <form action={interested ? withdrawInterest : expressInterest} className="flex-1">
+          <input type="hidden" name="ride_id" value={ride.id} />
+          <input type="hidden" name="trip" value={tripQuery} />
+          <input type="hidden" name="back" value={back} />
+          <ConfirmButton className="btn-ghost w-full border border-duke-100" pendingText="…">
+            {interested ? "✓ Interested" : "I'm interested"}
+          </ConfirmButton>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function RideCard(props: Omit<ActionProps, "only"> & { fare: number }) {
+  const { r, fare } = props;
   const ride = r.ride;
   const count = ride.members.length;
   const full = count >= ride.capacity;
   const seatsLeft = ride.capacity - count;
-  let confirm = joinConfirmMessage(r, noun);
-  if (conflict) {
-    confirm = `${confirm ? confirm.replace(/ Join anyway\?$/, "") + " " : ""}Your times don't overlap with everyone already in this ride, so the group will need to work out a time. Join anyway?`;
-  }
-  if (inOtherRide) confirm = `${confirm ? confirm.replace(/ Join anyway\?$/, "") + " " : ""}You'll leave the ride you're in now. Continue?`;
 
   const tone =
-    r.tier === "fits"
-      ? "border-emerald-200"
-      : r.tier === "close"
-        ? "border-amber-300 bg-amber-50/40"
-        : "border-line";
+    r.tier === "fits" ? "border-emerald-200" : r.tier === "close" ? "border-amber-300 bg-amber-50/40" : "border-line";
 
   return (
     <div className={`card space-y-3 ${tone}`}>
@@ -199,58 +282,47 @@ function RideCard({
         <span className="text-muted">Going:</span> {memberNames(ride)}
         {!full && <span className="text-muted"> · you&apos;d pay ≈ ${splitFare(fare, count + 1)}</span>}
       </p>
-      {conflict && (
+      {props.conflict && (
         <p className="text-xs text-amber-800">Heads up: your window doesn&apos;t overlap with everyone already in this ride.</p>
       )}
-
-      {!full && (
-        <div className="flex gap-2">
-          <form action={joinRide} className="flex-1">
-            <input type="hidden" name="ride_id" value={ride.id} />
-            <input type="hidden" name="trip_id" value={tripId} />
-            <input type="hidden" name="back" value={back} />
-            {inOtherRide && <input type="hidden" name="leave_current" value="1" />}
-            <ConfirmButton
-              className={r.tier === "fits" ? "btn-primary w-full" : "btn-secondary w-full"}
-              message={confirm ?? undefined}
-              pendingText="Joining…"
-            >
-              Join
-            </ConfirmButton>
-          </form>
-          {r.tier !== "fits" && (
-            <form action={interested ? withdrawInterest : expressInterest} className="flex-1">
-              <input type="hidden" name="ride_id" value={ride.id} />
-              <input type="hidden" name="trip_id" value={tripId} />
-              <input type="hidden" name="back" value={back} />
-              <ConfirmButton className="btn-ghost w-full border border-duke-100" pendingText="…">
-                {interested ? "✓ Interested" : "I'm interested"}
-              </ConfirmButton>
-            </form>
-          )}
-        </div>
-      )}
+      {!full && <RideActions {...props} />}
     </div>
   );
 }
 
-function PostRideCard({ tripId, back, prominent = false }: { tripId: string; back: string; prominent?: boolean }) {
+function PostRideCard({
+  tripQuery,
+  back,
+  prominent = false,
+  defaultXl = false,
+  finishing = false,
+}: {
+  tripQuery: string;
+  back: string;
+  prominent?: boolean;
+  defaultXl?: boolean;
+  finishing?: boolean;
+}) {
   return (
-    <form action={postRide} className={`card space-y-3 ${prominent ? "border-duke" : ""}`}>
-      <input type="hidden" name="trip_id" value={tripId} />
+    <form action={postRide} className={`card space-y-3 ${prominent ? "border-duke" : ""} ${finishing ? "bg-duke-50" : ""}`}>
+      <input type="hidden" name="trip" value={tripQuery} />
       <input type="hidden" name="back" value={back} />
       <div>
-        <p className="font-bold text-duke-navy">{prominent ? "Nothing fits your window yet" : "Don't see a good fit?"}</p>
-        <p className="text-sm text-muted">Post your own ride and others can join you. We&apos;ll set it to the latest time that works for you.</p>
+        <p className="font-bold text-duke-navy">
+          {finishing ? "You're signed in. Finish posting your ride?" : prominent ? "Nothing fits your window yet" : "Don't see a good fit?"}
+        </p>
+        <p className="text-sm text-muted">
+          Post your own ride and others can join you. We&apos;ll set it to the latest time that works for you.
+        </p>
       </div>
       <fieldset className="grid grid-cols-2 gap-2">
         <legend className="sr-only">Car size</legend>
         <label className="chip">
-          <input type="radio" name="capacity" value="4" defaultChecked className="sr-only" />
+          <input type="radio" name="capacity" value="4" defaultChecked={!defaultXl} className="sr-only" />
           Regular (4)
         </label>
         <label className="chip">
-          <input type="radio" name="capacity" value="6" className="sr-only" />
+          <input type="radio" name="capacity" value="6" defaultChecked={defaultXl} className="sr-only" />
           XL (6)
         </label>
       </fieldset>

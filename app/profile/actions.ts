@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireUser, safeNext } from "@/lib/auth";
+import { friendlyDbError } from "@/lib/rides";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CONTACT_FIELDS, type ContactKind } from "@/lib/types";
 
@@ -21,7 +22,6 @@ function cleanContact(kind: ContactKind, raw: string): string | { error: string 
       return v;
     }
     case "instagram":
-    case "snapchat":
       return v.replace(/^@+/, "").replace(/\s/g, "");
     case "duke_email":
       return v.toLowerCase();
@@ -45,7 +45,7 @@ export async function saveProfile(_prev: ProfileState, formData: FormData): Prom
   const { error: profileError } = await supabase
     .from("profiles")
     .upsert({ id: user.id, first_name: firstName, class_year: classYear });
-  if (profileError) return { error: profileError.message };
+  if (profileError) return { error: friendlyDbError(profileError.message) };
 
   const keep: { user_id: string; kind: ContactKind; value: string; shared: boolean }[] = [];
   const remove: ContactKind[] = [];
@@ -57,7 +57,7 @@ export async function saveProfile(_prev: ProfileState, formData: FormData): Prom
   }
   if (keep.length) {
     const { error } = await supabase.from("contact_methods").upsert(keep);
-    if (error) return { error: error.message };
+    if (error) return { error: friendlyDbError(error.message) };
   }
   if (remove.length) {
     await supabase.from("contact_methods").delete().eq("user_id", user.id).in("kind", remove);

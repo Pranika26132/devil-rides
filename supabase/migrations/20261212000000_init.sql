@@ -72,7 +72,7 @@ create table public.profiles (
 
 create table public.contact_methods (
   user_id  uuid not null references public.profiles (id) on delete cascade,
-  kind     text not null check (kind in ('duke_email', 'phone', 'instagram', 'snapchat', 'other')),
+  kind     text not null check (kind in ('duke_email', 'phone', 'instagram', 'other')),
   value    text not null check (char_length(trim(value)) between 1 and 100),
   shared   boolean not null default false,
   primary key (user_id, kind)
@@ -479,6 +479,36 @@ begin
 end;
 $$;
 
+-- Ride list for visitors who haven't signed in yet: times, pickup spot and
+-- seat counts only. No names, no free-text pickup notes, no user ids.
+create or replace function public.public_rides(p_destination text, p_from timestamptz, p_to timestamptz)
+returns table (
+  id uuid,
+  pickup_spot text,
+  leave_at timestamptz,
+  capacity smallint,
+  member_count int,
+  group_earliest timestamptz,
+  group_latest timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select r.id, r.pickup_spot, r.leave_at, r.capacity,
+         count(m.user_id)::int, max(m.earliest_leave), min(m.latest_leave)
+  from public.rides r
+  left join public.ride_members m on m.ride_id = r.id
+  where r.status = 'open'
+    and r.destination = p_destination
+    and r.leave_at >= greatest(p_from, now())
+    and r.leave_at < p_to
+  group by r.id
+  order by r.leave_at
+  limit 100;
+$$;
+
 -- Public counter for the landing page (no personal data).
 create or replace function public.public_user_count()
 returns bigint
@@ -500,7 +530,8 @@ revoke execute on function
   public.express_interest(uuid, uuid),
   public.is_ride_member(uuid),
   public.shares_ride_with(uuid),
-  public.public_user_count()
+  public.public_user_count(),
+  public.public_rides(text, timestamptz, timestamptz)
 from public, anon;
 
 grant execute on function
@@ -513,7 +544,10 @@ grant execute on function
   public.shares_ride_with(uuid)
 to authenticated;
 
-grant execute on function public.public_user_count() to anon, authenticated;
+grant execute on function
+  public.public_user_count(),
+  public.public_rides(text, timestamptz, timestamptz)
+to anon, authenticated;
 
 -- Trigger-only functions should not be callable directly.
 revoke execute on function

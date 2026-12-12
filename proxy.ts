@@ -1,11 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Pages anyone can open without signing in.
-const PUBLIC_PATHS = ["/", "/login", "/auth"];
+// Pages anyone can open without signing in. Browsing rides is open;
+// signing in is only needed to join, post, or see who's in a ride.
+const PUBLIC_EXACT = ["/", "/login", "/trip/new", "/rides"];
+const PUBLIC_PREFIX = ["/auth/"];
 
 function isPublic(pathname: string) {
-  return PUBLIC_PATHS.some((p) => pathname === p || (p !== "/" && pathname.startsWith(p + "/")));
+  return PUBLIC_EXACT.includes(pathname) || PUBLIC_PREFIX.some((p) => pathname.startsWith(p));
 }
 
 /**
@@ -40,6 +42,16 @@ export async function proxy(request: NextRequest) {
   const signedIn = !!data?.claims;
 
   const { pathname, search } = request.nextUrl;
+
+  // If Supabase sends someone back with ?code=… to any page (e.g. the Site URL),
+  // forward it to the page that finishes sign-in.
+  const code = request.nextUrl.searchParams.get("code");
+  if (code && pathname !== "/auth/confirm") {
+    const confirm = request.nextUrl.clone();
+    confirm.pathname = "/auth/confirm";
+    confirm.search = `?code=${encodeURIComponent(code)}`;
+    return NextResponse.redirect(confirm);
+  }
   if (!signedIn && !isPublic(pathname)) {
     const login = request.nextUrl.clone();
     login.pathname = "/login";

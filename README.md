@@ -69,7 +69,7 @@ In Supabase, go to **Authentication**:
 2. **URL Configuration:**
    - **Site URL:** `http://localhost:3000` for now (change it to your Vercel URL after deploying, step 9).
    - **Redirect URLs:** add `http://localhost:3000/**`. After deploying, also add `https://YOUR-APP.vercel.app/**`.
-3. **Emails → Templates:** for both **Magic Link** and **Confirm signup**:
+3. **Emails → Templates:** for both **Magic Link** and **Confirm signup** (until you do this, emails only contain Supabase's default link, with no code):
    - Subject: `Your sign-in code`
    - Body: paste the contents of `supabase/email-templates/sign-in.html`
    - Save.
@@ -92,7 +92,7 @@ Domains cost money, so it's your call. You can also raise the per-hour limit und
 npm run dev
 ```
 
-Open http://localhost:3000, sign in with your @duke.edu email, set up your profile, and add a trip.
+Open http://localhost:3000 and add a trip. Anyone can browse rides; you only sign in with your @duke.edu email (and set up a short profile) when you join or post a ride.
 
 ### 7. (Optional) See the ranked list with fake rides
 

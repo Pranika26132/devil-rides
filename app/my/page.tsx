@@ -6,6 +6,7 @@ import { requireProfile } from "@/lib/auth";
 import { getDestination, pickupLabel } from "@/lib/destinations";
 import { formatWindowShort } from "@/lib/matching";
 import { easternToDate, easternDateKey, formatDate, formatTime } from "@/lib/time";
+import { tripRowToFields, tripToParams } from "@/lib/trip";
 import type { Ride, Trip } from "@/lib/types";
 import { deleteTrip } from "./actions";
 
@@ -98,7 +99,7 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
                     <span className="block text-duke">Open ride and contacts →</span>
                   </Link>
                 ) : (
-                  <Link href={`/rides?trip=${t.id}`} className="btn-secondary w-full">
+                  <Link href={`/rides?${tripToParams(tripRowToFields(t))}`} className="btn-secondary w-full">
                     See matching rides
                   </Link>
                 )}

@@ -1,6 +1,6 @@
 // Row shapes returned by Supabase (hand-written to keep setup simple).
 
-export type ContactKind = "duke_email" | "phone" | "instagram" | "snapchat" | "other";
+export type ContactKind = "duke_email" | "phone" | "instagram" | "other";
 
 export interface Profile {
   id: string;
@@ -54,7 +54,6 @@ export const CONTACT_FIELDS: { kind: ContactKind; label: string; placeholder: st
   { kind: "duke_email", label: "Duke email", placeholder: "netid@duke.edu", inputMode: "email" },
   { kind: "phone", label: "Phone", placeholder: "(919) 555-0123", inputMode: "tel" },
   { kind: "instagram", label: "Instagram", placeholder: "@handle" },
-  { kind: "snapchat", label: "Snapchat", placeholder: "username" },
   { kind: "other", label: "GroupMe / other", placeholder: "e.g. GroupMe: Alex Smith" },
 ];
 

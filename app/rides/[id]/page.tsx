@@ -24,8 +24,6 @@ function contactHref(c: ContactMethod): string | null {
       return `sms:${c.value.replace(/[^\d+]/g, "")}`;
     case "instagram":
       return `https://instagram.com/${encodeURIComponent(c.value)}`;
-    case "snapchat":
-      return `https://snapchat.com/add/${encodeURIComponent(c.value)}`;
     default:
       return null;
   }
@@ -256,7 +254,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
                           <span className="w-24 shrink-0 text-muted">{label}</span>
                           {href ? (
                             <a href={href} className="break-all font-medium text-duke underline-offset-2 hover:underline">
-                              {c.kind === "instagram" || c.kind === "snapchat" ? `@${c.value}` : c.value}
+                              {c.kind === "instagram" ? `@${c.value}` : c.value}
                             </a>
                           ) : (
                             <span className="break-all">{c.value}</span>

@@ -97,6 +97,18 @@ describe("privacy and rides", () => {
     expect(Number(row.n)).toBeGreaterThanOrEqual(3);
   });
 
+  it("signed-out visitors can list open rides without names or ids of members", async () => {
+    const rows = await as<Record<string, unknown>>(
+      "anon",
+      "select * from public.public_rides('rdu', now() - interval '1 day', now() + interval '3 days')",
+    );
+    for (const r of rows) {
+      expect(Object.keys(r).sort()).toEqual(
+        ["capacity", "group_earliest", "group_latest", "id", "leave_at", "member_count", "pickup_spot"],
+      );
+    }
+  });
+
   it("trips are private to their owner", async () => {
     alexTrip = (await as<{ id: string }>("alex", tripSql))[0].id;
     samTrip = (await as<{ id: string }>("sam", tripSql))[0].id;
@@ -146,6 +158,14 @@ describe("privacy and rides", () => {
     await expect(as("sam", "select public.update_ride($1, p_capacity => 6::smallint)", [rideId])).rejects.toThrow(/creator/);
     await as("alex", "select public.update_ride($1, p_capacity => 6::smallint)", [rideId]);
     await expect(as("alex", "select public.update_ride($1, p_capacity => 4::smallint)", [rideId])).resolves.toBeDefined();
+  });
+
+  it("public ride list shows the ride with its member count", async () => {
+    const rows = await as<{ id: string; member_count: number }>(
+      "anon",
+      "select id, member_count from public.public_rides('rdu', now() - interval '1 day', now() + interval '3 days')",
+    );
+    expect(rows.find((r) => r.id === rideId)?.member_count).toBe(2);
   });
 
   it("interest is visible to the interested user and the creator only", async () => {

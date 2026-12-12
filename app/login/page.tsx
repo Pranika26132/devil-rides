@@ -22,7 +22,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-duke-navy">Sign in to {APP_NAME}</h1>
-        <p className="mt-1 text-muted">Duke students only. No password needed.</p>
+        <p className="mt-1 text-muted">Confirm you&apos;re a Duke student. No password needed.</p>
       </div>
       <div className="card">
         <LoginForm next={next} initialError={initialError} />
