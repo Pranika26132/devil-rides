@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
+// Nearly every page in Duber depends on who is signed in, so we keep the
+// classic request-time rendering model (Cache Components off).
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {

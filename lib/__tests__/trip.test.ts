@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { parseTrip, resolveEarliest } from "../trip";
+import { easternToDate, formatDateTime, formatTime } from "../time";
+
+const now = easternToDate("2026-12-12", "12:00");
+const base = {
+  destination: "rdu",
+  pickupSpot: "west",
+  date: "2026-12-14",
+  departureTime: "10:00",
+  bufferMinutes: 90,
+  earliestTime: "08:00",
+};
+
+describe("trip form parsing", () => {
+  it("computes the 8:00–8:05am window for a 10am flight", () => {
+    const r = parseTrip(base, now);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(formatTime(r.window.earliest)).toBe("8:00am");
+      expect(formatTime(r.window.latest)).toBe("8:05am");
+    }
+  });
+
+  it("rejects an earliest time after the latest leave time", () => {
+    const r = parseTrip({ ...base, earliestTime: "08:30" }, now);
+    expect(r.ok).toBe(false);
+  });
+
+  it("rejects trips in the past", () => {
+    expect(parseTrip({ ...base, date: "2026-12-11" }, now).ok).toBe(false);
+  });
+
+  it("rejects unknown destinations", () => {
+    expect(parseTrip({ ...base, destination: "mars" }, now).ok).toBe(false);
+  });
+
+  it("puts a late-evening earliest time on the night before an early flight", () => {
+    // 12:30am Dec 15 flight → latest 10:35pm Dec 14 — same evening.
+    const r = parseTrip({ ...base, date: "2026-12-15", departureTime: "00:30", earliestTime: "21:00" }, now);
+    expect(r.ok && formatDateTime(r.window.earliest)).toBe("Mon, Dec 14 at 9:00pm");
+    // 3:00am Dec 15 flight → latest 1:05am; earliest 11:00pm is the night before.
+    const r2 = parseTrip({ ...base, date: "2026-12-15", departureTime: "03:00", earliestTime: "23:00" }, now);
+    expect(r2.ok && formatDateTime(r2.window.earliest)).toBe("Mon, Dec 14 at 11:00pm");
+  });
+
+  it("resolveEarliest returns null when the time can only be after the deadline", () => {
+    expect(resolveEarliest(easternToDate("2026-12-14", "08:05"), "08:30")).toBeNull();
+  });
+});

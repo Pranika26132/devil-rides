@@ -1,0 +1,37 @@
+import type { Destination } from "@/lib/destinations";
+import { splitFare } from "@/lib/matching";
+
+/**
+ * "Duke → RDU: up to ~$40 total with tip (usually cheaper on Lyft).
+ *  Split 3 ways ≈ $13 each. With one more person: ≈ $10 each."
+ */
+export default function FareEstimate({
+  destination,
+  people,
+  capacity,
+}: {
+  destination: Destination;
+  people: number;
+  capacity?: number;
+}) {
+  const { maxTotal, minTotal, note } = destination.fare;
+  const range = minTotal ? `~$${minTotal}–${maxTotal}` : `up to ~$${maxTotal}`;
+  const canAddOne = capacity === undefined || people < capacity;
+  return (
+    <div className="text-sm">
+      <p>
+        <span className="font-semibold">Duke → {destination.shortName}:</span> {range} total with tip
+        {note && <span className="text-muted"> ({note})</span>}.
+      </p>
+      {people >= 2 ? (
+        <p className="mt-0.5">
+          Split {people} ways ≈ <span className="font-bold text-duke-navy">${splitFare(maxTotal, people)} each</span>.
+          {canAddOne && <> With one more person: ≈ ${splitFare(maxTotal, people + 1)} each.</>}
+        </p>
+      ) : (
+        canAddOne && <p className="mt-0.5">With one more person: ≈ ${splitFare(maxTotal, 2)} each.</p>
+      )}
+      <p className="mt-0.5 text-xs text-muted">Estimate only. Check the apps for the real price.</p>
+    </div>
+  );
+}

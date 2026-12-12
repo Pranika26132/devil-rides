@@ -1,0 +1,32 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { getSessionUser, safeNext } from "@/lib/auth";
+import { APP_NAME } from "@/lib/config";
+import LoginForm from "./LoginForm";
+
+export const metadata: Metadata = { title: "Sign in" };
+
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  const sp = await searchParams;
+  const next = safeNext(typeof sp.next === "string" ? sp.next : undefined);
+  const { user } = await getSessionUser();
+  if (user) redirect(next);
+
+  const errors: Record<string, string> = {
+    duke: "Only @duke.edu email addresses can use this app.",
+    link: "That sign-in link didn't work (it may have expired or already been used). Send yourself a new code.",
+  };
+  const initialError = typeof sp.error === "string" ? errors[sp.error] : undefined;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-extrabold text-duke-navy">Sign in to {APP_NAME}</h1>
+        <p className="mt-1 text-muted">Duke students only. No password needed.</p>
+      </div>
+      <div className="card">
+        <LoginForm next={next} initialError={initialError} />
+      </div>
+    </div>
+  );
+}
