@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
   const errors: Record<string, string> = {
     duke: "Only @duke.edu email addresses can use this app.",
-    link: "That sign-in link didn't work (it may have expired or already been used). Send yourself a new code.",
+    link: "That sign-in link didn't work. It may have expired, been used already, or been opened in a different browser. Send yourself a new one and open it in this browser.",
   };
   const initialError = typeof sp.error === "string" ? errors[sp.error] : undefined;
 

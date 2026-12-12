@@ -71,32 +71,35 @@ function Inner({ next, initialError, onRestart }: Props & { onRestart: () => voi
     <form action={verifyAction} className="space-y-4">
       <input type="hidden" name="next" value={next} />
       <input type="hidden" name="email" value={sendState.email} />
-      <div className="notice space-y-1">
-        <p className="font-semibold">Check your Duke email.</p>
+      <div className="notice space-y-2">
+        <p className="text-lg font-bold">📬 Check your Duke email</p>
+        <p>{sendState.message}</p>
         <p>
-          {sendState.message} Open it on this device and tap the link to sign in. It can take a minute. Check spam or
-          quarantine if you don&apos;t see it.
+          Tap the link in it <strong>in this same browser</strong> to finish signing in. It can take a minute. Check
+          spam or quarantine if you don&apos;t see it.
         </p>
       </div>
-      <div>
-        <label htmlFor="code" className="label">
-          Email shows a code instead? Type it here
-        </label>
-        <input
-          id="code"
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="[0-9 ]{6,12}"
-          required
-          placeholder="123456"
-          className="field text-center text-2xl tracking-[0.4em]"
-        />
-      </div>
-      {verifyState.error && <p className="error">{verifyState.error}</p>}
-      <button className="btn-secondary w-full" disabled={verifying}>
-        {verifying ? "Checking…" : "Sign in with code"}
-      </button>
+      {/* Only used if the email template includes a code (needs custom SMTP in Supabase). */}
+      <details className="text-sm" open={!!verifyState.error}>
+        <summary className="cursor-pointer select-none text-muted">Got a number code instead?</summary>
+        <div className="mt-3 space-y-3">
+          <input
+            id="code"
+            name="code"
+            aria-label="Sign-in code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9 ]{6,12}"
+            required
+            placeholder="123456"
+            className="field text-center text-2xl tracking-[0.4em]"
+          />
+          {verifyState.error && <p className="error">{verifyState.error}</p>}
+          <button className="btn-secondary w-full" disabled={verifying}>
+            {verifying ? "Checking…" : "Sign in with code"}
+          </button>
+        </div>
+      </details>
       <button type="button" className="btn-ghost w-full" onClick={onRestart}>
         Use a different email / send again
       </button>
