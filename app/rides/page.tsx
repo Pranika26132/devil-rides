@@ -3,7 +3,7 @@ import Link from "next/link";
 import ConfirmButton from "@/components/ConfirmButton";
 import Flash from "@/components/Flash";
 import { getSessionUser } from "@/lib/auth";
-import { getDestination, pickupLabel } from "@/lib/destinations";
+import { getDestination } from "@/lib/destinations";
 import {
   TIER_META,
   TIER_ORDER,
@@ -110,7 +110,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
         </p>
         <h1 className="mt-1 text-2xl font-extrabold text-duke-navy">{describeWindow(window)}</h1>
         <p className="mt-1 text-sm text-muted">
-          {formatTime(departure)} {dest.departureNoun} · pickup at {pickupLabel(fields.pickupSpot, fields.pickupNote)} ·{" "}
+          {formatTime(departure)} {dest.departureNoun} ·{" "}
           <Link href="/trip/new" className="text-duke underline-offset-2 hover:underline">
             change
           </Link>
@@ -265,7 +265,7 @@ function RideCard(props: Omit<ActionProps, "only"> & { fare: number }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-2xl font-extrabold text-duke-navy">{formatTime(ride.leaveAt)}</p>
-          <p className="text-sm text-muted">from {pickupLabel(ride.pickup_spot, ride.pickup_note)}</p>
+          <p className="text-sm text-muted">leaves campus</p>
         </div>
         <div className="text-right text-sm">
           <p className="font-semibold">

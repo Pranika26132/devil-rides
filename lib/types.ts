@@ -19,8 +19,6 @@ export interface Trip {
   id: string;
   user_id: string;
   destination: string;
-  pickup_spot: string;
-  pickup_note: string | null;
   departure_at: string;
   buffer_min: number;
   earliest_leave: string;
@@ -32,8 +30,6 @@ export interface Ride {
   id: string;
   creator_id: string | null;
   destination: string;
-  pickup_spot: string;
-  pickup_note: string | null;
   leave_at: string;
   capacity: number;
   status: "open" | "closed";

@@ -7,7 +7,7 @@ import Flash from "@/components/Flash";
 import PriceButtons from "@/components/PriceButtons";
 import ReportForm from "@/components/ReportForm";
 import { requireProfile } from "@/lib/auth";
-import { getDestination, getPickupSpot, pickupLabel } from "@/lib/destinations";
+import { getDestination } from "@/lib/destinations";
 import { describeConflict, formatWindowShort, groupWindow, nearestTimeInWindow } from "@/lib/matching";
 import { loadRide, memberWindows } from "@/lib/rides";
 import { easternDateKey, easternTimeKey, formatDate, formatTime, isPastEasternDate } from "@/lib/time";
@@ -39,7 +39,6 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
   if (!ride) notFound();
 
   const dest = getDestination(ride.destination);
-  const pickup = getPickupSpot(ride.pickup_spot) ?? getPickupSpot("other")!;
   const leaveAt = new Date(ride.leave_at);
   const isMember = ride.members.some((m) => m.user_id === user.id);
   const isCreator = ride.creator_id === user.id;
@@ -56,7 +55,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
         {expired && " · Past"}
       </p>
       <h1 className="mt-1 text-3xl font-extrabold text-duke-navy">Leaves {formatTime(leaveAt)}</h1>
-      <p className="mt-1 text-muted">from {pickupLabel(ride.pickup_spot, ride.pickup_note)}</p>
+      <p className="mt-1 text-muted">Text your group to pick a meeting spot.</p>
     </div>
   );
 
@@ -141,7 +140,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
         <div className={`card space-y-2 ${group.ok ? "" : "border-amber-300 bg-amber-50/40"}`}>
           {group.ok ? (
             <>
-              <p className="text-sm text-muted">Suggested pickup (latest time that works for everyone)</p>
+              <p className="text-sm text-muted">Suggested leave time (latest time that works for everyone)</p>
               <p className="text-xl font-bold text-duke-navy">{formatTime(group.suggested)}</p>
               {count > 1 && <p className="text-sm text-muted">Everyone can leave {formatWindowShort(group)}.</p>}
             </>
@@ -294,7 +293,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
       {dest && (
         <div className="card space-y-3">
           <FareEstimate destination={dest} people={count} capacity={ride.capacity} />
-          <PriceButtons pickup={pickup} destination={dest} />
+          <PriceButtons destination={dest} />
           <p className="text-xs text-muted">
             One person books the car for everyone and the others pay them back (Venmo, etc.). Settle up between yourselves.
           </p>

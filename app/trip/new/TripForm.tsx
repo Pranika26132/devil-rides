@@ -2,18 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { DESTINATIONS, PICKUP_SPOTS, getDestination } from "@/lib/destinations";
+import { DESTINATIONS, getDestination } from "@/lib/destinations";
 import { defaultEarliestLeave, describeWindow, latestLeave } from "@/lib/matching";
 import { easternDateKey, easternTimeKey, easternToDate, formatDate, formatTime } from "@/lib/time";
 import { parseTrip, tripToParams } from "@/lib/trip";
 
-export default function TripForm({ defaultPickup }: { defaultPickup?: string }) {
+export default function TripForm() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [destination, setDestination] = useState("rdu");
-  const [pickupSpot, setPickupSpot] = useState(defaultPickup ?? "west");
-  const [pickupNote, setPickupNote] = useState("");
   const [date, setDate] = useState(() => easternDateKey(new Date()));
   const [departureTime, setDepartureTime] = useState("");
   const [bufferMin, setBufferMin] = useState(getDestination("rdu")!.defaultBufferMinutes);
@@ -40,13 +38,12 @@ export default function TripForm({ defaultPickup }: { defaultPickup?: string }) 
     if (!latest) return null;
     return parseTrip({
       destination,
-      pickupSpot,
       date,
       departureTime,
       bufferMinutes: bufferMin,
       earliestTime: effectiveEarliest,
     });
-  }, [latest, destination, pickupSpot, date, departureTime, bufferMin, effectiveEarliest]);
+  }, [latest, destination, date, departureTime, bufferMin, effectiveEarliest]);
 
   function chooseDestination(id: string) {
     setDestination(id);
@@ -59,15 +56,9 @@ export default function TripForm({ defaultPickup }: { defaultPickup?: string }) 
       onSubmit={(e) => {
         e.preventDefault();
         if (!preview?.ok) return;
-        if (pickupSpot === "other" && !pickupNote.trim()) {
-          setError("Tell people where to meet you.");
-          return;
-        }
         setError(null);
         const qs = tripToParams({
           destination,
-          pickupSpot,
-          pickupNote: pickupNote.trim(),
           date,
           departureTime,
           bufferMinutes: bufferMin,
@@ -96,36 +87,6 @@ export default function TripForm({ defaultPickup }: { defaultPickup?: string }) 
         </div>
       </fieldset>
 
-      <fieldset className="card space-y-3">
-        <legend className="sr-only">Pickup spot</legend>
-        <p className="label">Where should the car pick you up?</p>
-        <div className="grid grid-cols-2 gap-2">
-          {PICKUP_SPOTS.map((p) => (
-            <label key={p.id} className="chip">
-              <input
-                type="radio"
-                name="pickup_spot"
-                value={p.id}
-                checked={pickupSpot === p.id}
-                onChange={() => setPickupSpot(p.id)}
-                className="sr-only"
-              />
-              {p.name}
-            </label>
-          ))}
-        </div>
-        {pickupSpot === "other" && (
-          <input
-            name="pickup_note"
-            value={pickupNote}
-            onChange={(e) => setPickupNote(e.target.value)}
-            maxLength={80}
-            placeholder="e.g. Swift Ave apartments"
-            className="field"
-            required
-          />
-        )}
-      </fieldset>
 
       <div className="card space-y-4">
         <div className="grid grid-cols-2 gap-3">

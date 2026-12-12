@@ -3,7 +3,7 @@ import Link from "next/link";
 import ConfirmButton from "@/components/ConfirmButton";
 import Flash from "@/components/Flash";
 import { requireProfile } from "@/lib/auth";
-import { getDestination, pickupLabel } from "@/lib/destinations";
+import { getDestination } from "@/lib/destinations";
 import { formatWindowShort } from "@/lib/matching";
 import { easternToDate, easternDateKey, formatDate, formatTime } from "@/lib/time";
 import { tripRowToFields, tripToParams } from "@/lib/trip";
@@ -88,7 +88,7 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
                     {formatTime(new Date(t.departure_at))} {dest?.departureNoun}
                   </p>
                   <p className="text-sm text-muted">
-                    Leave {formatWindowShort(window)} · {pickupLabel(t.pickup_spot, t.pickup_note)}
+                    Leave campus {formatWindowShort(window)}
                   </p>
                 </div>
                 {ride ? (

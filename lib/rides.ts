@@ -2,7 +2,6 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MATCH_SEARCH_HOURS } from "./constants";
-import { getPickupSpot } from "./destinations";
 import { paramsToTrip, parseTrip, type TripFields } from "./trip";
 import type { MemberWindow } from "./matching";
 import type { Profile, Ride, RideMember } from "./types";
@@ -13,7 +12,7 @@ export interface RideWithMembers extends Ride {
 }
 
 const RIDE_SELECT =
-  "id, creator_id, destination, pickup_spot, pickup_note, leave_at, capacity, status, created_at, " +
+  "id, creator_id, destination, leave_at, capacity, status, created_at, " +
   "ride_members(ride_id, user_id, trip_id, earliest_leave, latest_leave, departure_at, joined_at, profiles(first_name, class_year))";
 
 type RawRide = Ride & {
@@ -66,7 +65,6 @@ export async function loadPublicRides(
   if (error) throw new Error(error.message);
   type Row = {
     id: string;
-    pickup_spot: string;
     leave_at: string;
     capacity: number;
     member_count: number;
@@ -77,8 +75,6 @@ export async function loadPublicRides(
     id: r.id,
     creator_id: null,
     destination,
-    pickup_spot: r.pickup_spot,
-    pickup_note: null,
     leave_at: r.leave_at,
     capacity: r.capacity,
     status: "open" as const,
@@ -144,15 +140,12 @@ export type EnsureTripResult = { ok: true; tripId: string } | { ok: false; error
 export async function ensureTrip(supabase: SupabaseClient, userId: string, tripQuery: string): Promise<EnsureTripResult> {
   const fields: TripFields | null = paramsToTrip(new URLSearchParams(tripQuery));
   if (!fields) return { ok: false, error: "Trip details are missing. Please add your trip again." };
-  if (!getPickupSpot(fields.pickupSpot)) return { ok: false, error: "Pick a pickup spot." };
   const parsed = parseTrip(fields);
   if (!parsed.ok) return parsed;
 
   const row = {
     user_id: userId,
     destination: fields.destination,
-    pickup_spot: fields.pickupSpot,
-    pickup_note: fields.pickupSpot === "other" ? (fields.pickupNote ?? "").slice(0, 80) || null : null,
     departure_at: parsed.departure.toISOString(),
     buffer_min: parsed.bufferMinutes,
     earliest_leave: parsed.window.earliest.toISOString(),

@@ -1,9 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Destinations and pickup spots. Edit this file to change where Duber goes.
+// Destinations. Edit this file to change where Duber goes.
 //
 // Adding a destination: add an entry to DESTINATIONS below. The database stores
 // the `id` as plain text, so no migration is needed.
 // Coordinates are approximate; they are only used to prefill Uber/Lyft.
+// There are no pickup spots: riders sort out where to meet over text.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type DestinationKind = "airport" | "train" | "bus";
@@ -107,30 +108,6 @@ export const DESTINATIONS: Destination[] = [
   },
 ];
 
-export interface PickupSpot {
-  id: string;
-  name: string;
-  /** Approximate coordinates for Uber/Lyft prefill. null = user types it. */
-  lat: number | null;
-  lng: number | null;
-}
-
-export const PICKUP_SPOTS: PickupSpot[] = [
-  { id: "east", name: "East Campus", lat: 36.0075, lng: -78.9154 },
-  { id: "west", name: "West Campus (bus stop)", lat: 36.0007, lng: -78.9385 },
-  { id: "central", name: "Central Campus", lat: 36.0024, lng: -78.9264 },
-  { id: "other", name: "Other", lat: null, lng: null },
-];
-
 export function getDestination(id: string): Destination | undefined {
   return DESTINATIONS.find((d) => d.id === id);
-}
-
-export function getPickupSpot(id: string): PickupSpot | undefined {
-  return PICKUP_SPOTS.find((p) => p.id === id);
-}
-
-export function pickupLabel(spotId: string, note?: string | null): string {
-  if (spotId === "other") return note?.trim() || "Other";
-  return getPickupSpot(spotId)?.name ?? spotId;
 }

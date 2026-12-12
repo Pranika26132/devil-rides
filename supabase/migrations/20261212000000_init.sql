@@ -82,8 +82,6 @@ create table public.trips (
   id              uuid primary key default gen_random_uuid(),
   user_id         uuid not null references public.profiles (id) on delete cascade,
   destination     text not null check (char_length(destination) between 1 and 40),
-  pickup_spot     text not null check (char_length(pickup_spot) between 1 and 40),
-  pickup_note     text check (char_length(pickup_note) <= 80),
   departure_at    timestamptz not null,
   buffer_min      integer not null check (buffer_min between 0 and 360),
   earliest_leave  timestamptz not null,
@@ -100,8 +98,6 @@ create table public.rides (
   -- Nullable: if the creator deletes their account, another member takes over.
   creator_id   uuid references public.profiles (id) on delete set null,
   destination  text not null check (char_length(destination) between 1 and 40),
-  pickup_spot  text not null check (char_length(pickup_spot) between 1 and 40),
-  pickup_note  text check (char_length(pickup_note) <= 80),
   leave_at     timestamptz not null,
   capacity     smallint not null default 4 check (capacity in (4, 6)),
   status       text not null default 'open' check (status in ('open', 'closed')),
@@ -342,9 +338,8 @@ begin
     raise exception 'You''re already in a ride for this trip. Leave it first.';
   end if;
 
-  insert into public.rides (creator_id, destination, pickup_spot, pickup_note, leave_at, capacity)
-  values (auth.uid(), t.destination, t.pickup_spot, t.pickup_note,
-          coalesce(p_leave_at, t.latest_leave), coalesce(p_capacity, 4))
+  insert into public.rides (creator_id, destination, leave_at, capacity)
+  values (auth.uid(), t.destination, coalesce(p_leave_at, t.latest_leave), coalesce(p_capacity, 4))
   returning id into new_id;
 
   insert into public.ride_members (ride_id, user_id, trip_id, earliest_leave, latest_leave, departure_at)
@@ -479,12 +474,11 @@ begin
 end;
 $$;
 
--- Ride list for visitors who haven't signed in yet: times, pickup spot and
--- seat counts only. No names, no free-text pickup notes, no user ids.
+-- Ride list for visitors who haven't signed in yet: times and seat counts
+-- only. No names, no user ids.
 create or replace function public.public_rides(p_destination text, p_from timestamptz, p_to timestamptz)
 returns table (
   id uuid,
-  pickup_spot text,
   leave_at timestamptz,
   capacity smallint,
   member_count int,
@@ -496,7 +490,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select r.id, r.pickup_spot, r.leave_at, r.capacity,
+  select r.id, r.leave_at, r.capacity,
          count(m.user_id)::int, max(m.earliest_leave), min(m.latest_leave)
   from public.rides r
   left join public.ride_members m on m.ride_id = r.id

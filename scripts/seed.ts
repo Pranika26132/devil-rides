@@ -58,7 +58,6 @@ interface SeedRide {
   departure: string;
   /** Proposed leave time HH:MM (may be the previous evening if it ends with "-1"). */
   leave: string;
-  pickup: string;
   destination?: string;
   capacity?: 4 | 6;
   /** Extra riders already in the ride. */
@@ -68,14 +67,14 @@ interface SeedRide {
 // Scenario: a 10:00am RDU flight with earliest leave 8:00 (window 8:00–8:05am) sees:
 //   8:00 fits · 7:50 & 7:30 a little early · 7:00 & 6:00 stretch · 8:30 cutting it close · 8:45 hidden
 const RIDES: SeedRide[] = [
-  { name: "Alex", year: 2027, departure: "10:15", leave: "08:00", pickup: "west", riders: [{ name: "Priya", year: 2026 }] },
-  { name: "Sam", year: 2028, departure: "09:50", leave: "07:50", pickup: "east" },
-  { name: "Jordan", year: 2026, departure: "09:30", leave: "07:30", pickup: "west", capacity: 6, riders: [{ name: "Maya", year: 2027 }, { name: "Chris", year: null }] },
-  { name: "Taylor", year: 2029, departure: "09:00", leave: "07:00", pickup: "central" },
-  { name: "Riley", year: 2027, departure: "08:00", leave: "06:00", pickup: "east" },
-  { name: "Casey", year: 2028, departure: "11:00", leave: "08:30", pickup: "west" },
-  { name: "Morgan", year: 2026, departure: "11:30", leave: "08:45", pickup: "west" },
-  { name: "Devon", year: 2027, departure: "12:00", leave: "09:45", pickup: "central", destination: "amtrak" },
+  { name: "Alex", year: 2027, departure: "10:15", leave: "08:00", riders: [{ name: "Priya", year: 2026 }] },
+  { name: "Sam", year: 2028, departure: "09:50", leave: "07:50" },
+  { name: "Jordan", year: 2026, departure: "09:30", leave: "07:30", capacity: 6, riders: [{ name: "Maya", year: 2027 }, { name: "Chris", year: null }] },
+  { name: "Taylor", year: 2029, departure: "09:00", leave: "07:00" },
+  { name: "Riley", year: 2027, departure: "08:00", leave: "06:00" },
+  { name: "Casey", year: 2028, departure: "11:00", leave: "08:30" },
+  { name: "Morgan", year: 2026, departure: "11:30", leave: "08:45" },
+  { name: "Devon", year: 2027, departure: "12:00", leave: "09:45", destination: "amtrak" },
 ];
 
 const DRIVE: Record<string, number> = { rdu: 25, amtrak: 10, greyhound: 10 };
@@ -97,7 +96,7 @@ async function createSeedUser(name: string, year: number | null) {
   return id;
 }
 
-async function createTrip(userId: string, destination: string, departureHHMM: string, pickup: string) {
+async function createTrip(userId: string, destination: string, departureHHMM: string) {
   const departure = easternToDate(date, departureHHMM);
   const latest = addMinutes(departure, -(BUFFER[destination] + DRIVE[destination]));
   const earliest = addMinutes(latest, -120);
@@ -107,7 +106,6 @@ async function createTrip(userId: string, destination: string, departureHHMM: st
       .insert({
         user_id: userId,
         destination,
-        pickup_spot: pickup,
         departure_at: departure.toISOString(),
         buffer_min: BUFFER[destination],
         earliest_leave: earliest.toISOString(),
@@ -133,14 +131,13 @@ async function main() {
   for (const r of RIDES) {
     const destination = r.destination ?? "rdu";
     const creator = await createSeedUser(r.name, r.year);
-    const trip = await createTrip(creator, destination, r.departure, r.pickup);
+    const trip = await createTrip(creator, destination, r.departure);
     const { data: ride } = await must(
       admin
         .from("rides")
         .insert({
           creator_id: creator,
           destination,
-          pickup_spot: r.pickup,
           leave_at: easternToDate(date, r.leave).toISOString(),
           capacity: r.capacity ?? 4,
         })
@@ -150,7 +147,7 @@ async function main() {
     const members = [{ user: creator, trip }];
     for (const extra of r.riders ?? []) {
       const uid = await createSeedUser(extra.name, extra.year);
-      members.push({ user: uid, trip: await createTrip(uid, destination, r.departure, r.pickup) });
+      members.push({ user: uid, trip: await createTrip(uid, destination, r.departure) });
     }
     await must(
       admin.from("ride_members").insert(

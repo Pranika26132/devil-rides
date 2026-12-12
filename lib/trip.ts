@@ -20,8 +20,6 @@ export function resolveEarliest(latest: Date, timeStr: string): Date | null {
 
 export interface TripFields {
   destination: string;
-  pickupSpot: string;
-  pickupNote?: string;
   date: string; // YYYY-MM-DD
   departureTime: string; // HH:MM
   bufferMinutes: number;
@@ -55,7 +53,7 @@ export function parseTrip(f: TripFields, now: Date = new Date()): ParsedTrip {
 
 // ── Trip ⇄ URL ───────────────────────────────────────────────────────────────
 // Visitors can browse rides before signing in, so the trip lives in the URL:
-// /rides?dest=rdu&date=2026-12-14&time=10:00&early=08:00&buf=90&pickup=west
+// /rides?dest=rdu&date=2026-12-14&time=10:00&early=08:00&buf=90
 
 type Params = URLSearchParams | Record<string, string | string[] | undefined>;
 
@@ -71,9 +69,7 @@ export function tripToParams(f: TripFields): string {
     time: f.departureTime,
     early: f.earliestTime,
     buf: String(f.bufferMinutes),
-    pickup: f.pickupSpot,
   });
-  if (f.pickupSpot === "other" && f.pickupNote) q.set("note", f.pickupNote.slice(0, 80));
   return q.toString();
 }
 
@@ -84,8 +80,6 @@ export function paramsToTrip(p: Params): TripFields | null {
     departureTime: read(p, "time"),
     earliestTime: read(p, "early"),
     bufferMinutes: Number(read(p, "buf")),
-    pickupSpot: read(p, "pickup") || "west",
-    pickupNote: read(p, "note") || undefined,
   };
   return f.destination && f.date && f.departureTime ? f : null;
 }
@@ -93,8 +87,6 @@ export function paramsToTrip(p: Params): TripFields | null {
 /** A saved trip row → form fields (for links from /my). */
 export function tripRowToFields(t: {
   destination: string;
-  pickup_spot: string;
-  pickup_note: string | null;
   departure_at: string;
   buffer_min: number;
   earliest_leave: string;
@@ -102,8 +94,6 @@ export function tripRowToFields(t: {
   const dep = new Date(t.departure_at);
   return {
     destination: t.destination,
-    pickupSpot: t.pickup_spot,
-    pickupNote: t.pickup_note ?? undefined,
     date: easternDateKey(dep),
     departureTime: easternTimeKey(dep),
     earliestTime: easternTimeKey(new Date(t.earliest_leave)),

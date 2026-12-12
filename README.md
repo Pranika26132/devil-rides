@@ -14,7 +14,7 @@ Duber doesn't book rides or handle payments. It only matches people.
 
 | Path | What it is |
 |---|---|
-| `lib/destinations.ts` | **Destinations and pickup spots.** Drive times, buffers, fares, coordinates. Edit freely. |
+| `lib/destinations.ts` | **Destinations.** Drive times, buffers, fares, coordinates. Edit freely. (No pickup spots: riders agree where to meet over text.) |
 | `lib/constants.ts` | Matching thresholds (e.g. "a little early" = up to 45 min), rate limits, and more. |
 | `lib/matching.ts` | Trip windows, ranking tiers, group windows, fare splits (pure functions). |
 | `lib/deeplinks.ts` | "Check Uber/Lyft price" links. |
@@ -152,7 +152,7 @@ The database tests use [PGlite](https://pglite.dev), so you don't need Docker.
   - 🟡 **A little early:** up to 45 min before your earliest time.
   - 🟠 **Stretch:** earlier than that. Always shown, so you never see an empty screen when there's any ride at all.
   - ⚠️ **Cutting it close:** after your latest time. Only shown if you'd still arrive 60 min before a flight (15 min for train or bus).
-- **Group window:** the overlap of every member's window. The suggested pickup is the latest time in it, so people can sleep in. If there's no overlap, the ride page explains who conflicts with whom and suggests the earliest deadline, so nobody misses their departure.
+- **Group window:** the overlap of every member's window. The suggested leave time is the latest time in it, so people can sleep in. If there's no overlap, the ride page explains who conflicts with whom and suggests the earliest deadline, so nobody misses their departure.
 
 Thresholds live in `lib/constants.ts` and `lib/destinations.ts`. The rate limits are also in the SQL migration.
 
@@ -165,6 +165,6 @@ Thresholds live in `lib/constants.ts` and `lib/destinations.ts`. The rate limits
 
 ## Changing things later
 
-- **Destinations, fares, pickup spots:** `lib/destinations.ts`. The Amtrak and bus fares are placeholders, marked `TODO`.
+- **Destinations and fares:** `lib/destinations.ts`. The Amtrak and bus fares are placeholders, marked `TODO`.
 - **App name:** `lib/config.ts`.
 - **Disclaimer text:** `app/layout.tsx`.

@@ -1,8 +1,8 @@
 import { priceLinks } from "@/lib/deeplinks";
-import type { Destination, PickupSpot } from "@/lib/destinations";
+import type { Destination } from "@/lib/destinations";
 
-export default function PriceButtons({ pickup, destination }: { pickup: PickupSpot; destination: Destination }) {
-  const { uber, lyft } = priceLinks(pickup, destination);
+export default function PriceButtons({ destination }: { destination: Destination }) {
+  const { uber, lyft } = priceLinks(destination);
   return (
     <div className="grid grid-cols-2 gap-2">
       <a href={uber} target="_blank" rel="noopener noreferrer" className="btn border border-black bg-black text-sm text-white">

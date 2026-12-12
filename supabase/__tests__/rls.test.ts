@@ -47,8 +47,8 @@ async function as<T = Record<string, unknown>>(who: Who | "anon", sql: string, p
 
 // A trip departing tomorrow at 10:00 Eastern.
 const tripSql = `
-  insert into public.trips (user_id, destination, pickup_spot, departure_at, buffer_min, earliest_leave, latest_leave)
-  values (auth.uid(), 'rdu', 'west',
+  insert into public.trips (user_id, destination, departure_at, buffer_min, earliest_leave, latest_leave)
+  values (auth.uid(), 'rdu',
           date_trunc('day', now() at time zone 'America/New_York') at time zone 'America/New_York' + interval '1 day 10 hours',
           90,
           date_trunc('day', now() at time zone 'America/New_York') at time zone 'America/New_York' + interval '1 day 6 hours 5 minutes',
@@ -104,7 +104,7 @@ describe("privacy and rides", () => {
     );
     for (const r of rows) {
       expect(Object.keys(r).sort()).toEqual(
-        ["capacity", "group_earliest", "group_latest", "id", "leave_at", "member_count", "pickup_spot"],
+        ["capacity", "group_earliest", "group_latest", "id", "leave_at", "member_count"],
       );
     }
   });

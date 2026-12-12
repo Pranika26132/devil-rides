@@ -5,7 +5,6 @@ import { easternToDate, formatDateTime, formatTime } from "../time";
 const now = easternToDate("2026-12-12", "12:00");
 const base = {
   destination: "rdu",
-  pickupSpot: "west",
   date: "2026-12-14",
   departureTime: "10:00",
   bufferMinutes: 90,
@@ -52,7 +51,7 @@ describe("trip form parsing", () => {
 describe("trip URL params", () => {
   it("round-trips through the URL", async () => {
     const { tripToParams, paramsToTrip } = await import("../trip");
-    const f = { ...base, pickupSpot: "other", pickupNote: "Swift Ave" };
+    const f = { ...base };
     const back = paramsToTrip(new URLSearchParams(tripToParams(f)));
     expect(back).toEqual(f);
   });
