@@ -66,7 +66,7 @@ function Inner({ next, initialError, testEmails = [], onRestart }: Props & { onR
         </div>
         {sendState.error && <p className="error">{sendState.error}</p>}
         <button className="btn-primary w-full" disabled={sending || !looksDuke}>
-          {sending ? "Sending…" : "Email me a sign-in link"}
+          {sending ? "Sending…" : "Email me a code"}
         </button>
       </form>
     );
@@ -76,40 +76,38 @@ function Inner({ next, initialError, testEmails = [], onRestart }: Props & { onR
     <form action={verifyAction} className="space-y-4">
       <input type="hidden" name="next" value={next} />
       <input type="hidden" name="email" value={sendState.email} />
-      <div className="notice space-y-2">
+      <div className="space-y-1">
         <p className="flex items-center gap-2 text-lg font-bold text-navy">
           <MailCheck className="size-5 shrink-0" strokeWidth={2} aria-hidden />
           Check your Duke email
         </p>
-        <p>{sendState.message}</p>
-        <p>
-          Tap the link in it <strong>in this same browser</strong> to finish signing in. It can take a minute. Check
-          spam if you don&apos;t see it.
+        <p className="text-sm text-muted">
+          {sendState.message} It can take a minute. Check spam if you don&apos;t see it.
         </p>
       </div>
-      {/* Only used if the email template includes a code (needs custom SMTP in Supabase). */}
-      <details className="text-sm" open={!!verifyState.error}>
-        <summary className="cursor-pointer select-none text-muted">Got a number code instead?</summary>
-        <div className="mt-3 space-y-3">
-          <input
-            id="code"
-            name="code"
-            aria-label="Sign-in code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9 ]{6,12}"
-            required
-            placeholder="123456"
-            className="field data text-center text-2xl tracking-[0.4em]"
-          />
-          {verifyState.error && <p className="error">{verifyState.error}</p>}
-          <button className="btn-secondary w-full" disabled={verifying}>
-            {verifying ? "Checking…" : "Sign in with code"}
-          </button>
-        </div>
-      </details>
+      <div>
+        <label htmlFor="code" className="label">
+          Sign-in code
+        </label>
+        <input
+          id="code"
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9 ]{6,12}"
+          maxLength={12}
+          required
+          autoFocus
+          placeholder="123456"
+          className="field data text-center text-2xl tracking-[0.4em]"
+        />
+      </div>
+      {verifyState.error && <p className="error">{verifyState.error}</p>}
+      <button className="btn-primary w-full" disabled={verifying}>
+        {verifying ? "Checking…" : "Sign in"}
+      </button>
       <button type="button" className="btn-ghost w-full" onClick={onRestart}>
-        Use a different email / send again
+        Use a different email / send a new code
       </button>
     </form>
   );

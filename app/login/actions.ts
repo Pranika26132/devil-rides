@@ -3,7 +3,6 @@
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/auth";
 import { isAllowedEmail, normalizeEmail } from "@/lib/duke";
-import { siteUrl } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
 export interface LoginState {
@@ -24,21 +23,16 @@ function friendlyAuthError(message: string): string {
 
 export async function sendCode(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const email = normalizeEmail(String(formData.get("email") ?? ""));
-  const next = safeNext(String(formData.get("next") ?? ""));
   // Server-side Duke check.
   if (!isAllowedEmail(email)) {
     return { step: "email", email, error: "Please use your @duke.edu email address." };
   }
+  // Sends a one-time code (the email template shows {{ .Token }}, no link),
+  // so Duke's email scanner can't use it up by clicking.
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: {
-      shouldCreateUser: true,
-      emailRedirectTo: `${siteUrl()}/auth/confirm?next=${encodeURIComponent(next)}`,
-    },
-  });
+  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
   if (error) return { step: "email", email, error: friendlyAuthError(error.message) };
-  return { step: "code", email, message: `We sent a sign-in email to ${email}.` };
+  return { step: "code", email, message: `We sent a code to ${email}.` };
 }
 
 export async function verifyCode(prev: LoginState, formData: FormData): Promise<LoginState> {
@@ -46,7 +40,7 @@ export async function verifyCode(prev: LoginState, formData: FormData): Promise<
   const token = String(formData.get("code") ?? "").replace(/\D/g, "");
   const next = safeNext(String(formData.get("next") ?? ""));
   if (!isAllowedEmail(email)) return { step: "email", error: "Please use your @duke.edu email address." };
-  if (token.length < 6) return { ...prev, step: "code", email, error: "Enter the code from the email." };
+  if (token.length < 6) return { ...prev, step: "code", email, error: "Enter the 6-digit code from the email." };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });

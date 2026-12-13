@@ -19,7 +19,7 @@ Devil Rides doesn't book rides or handle payments. It only matches people.
 | `lib/matching.ts` | Trip windows, ranking tiers, group windows, fare splits (pure functions). |
 | `lib/deeplinks.ts` | "Check Uber/Lyft price" links. |
 | `supabase/migrations/` | Database tables, RLS policies, @duke.edu check, ride functions. |
-| `supabase/email-templates/sign-in.html` | The sign-in email (code + link). |
+| `supabase/email-templates/sign-in.html` | The sign-in email (a 6-digit code, no link). |
 | `scripts/seed.ts` | Fake rides for local testing. |
 | `app/` | Pages: `/`, `/login`, `/profile`, `/trip/new`, `/rides`, `/rides/[id]`, `/my`, `/stats`. |
 
@@ -71,15 +71,12 @@ In Supabase, go to **Authentication**:
 2. **URL Configuration:**
    - **Site URL:** `http://localhost:3000` for now (change it to your Vercel URL after deploying, step 9).
    - **Redirect URLs:** add `http://localhost:3000/**`. After deploying, also add `https://YOUR-APP.vercel.app/**`.
-3. **Emails → Templates:** for both **Magic Link** and **Confirm signup** (until you do this, emails only contain Supabase's default link, with no code):
-   - Subject: `Your sign-in code`
+3. **Emails → Templates:** for both **Magic Link** and **Confirm signup** (first-time users get *Confirm signup*; returning users get *Magic Link*):
+   - Subject: `Your Devil Rides sign-in code`
    - Body: paste the contents of `supabase/email-templates/sign-in.html`
    - Save.
 
-Why a code *and* a link? Duke email runs on Microsoft 365, whose security scanner often "clicks" links in emails before you do. That would use up a normal one-time magic link. With this setup:
-
-- the **code** always works, and you can type it on any device;
-- the **link** opens a page with a "Sign me in" button, so a scanner visiting the link doesn't sign anyone in.
+Why a code and no link? Duke email runs on Microsoft 365, whose security scanner "clicks" links in emails before students do, which uses up a one-time magic link. A code can't be used up by a scanner, and it works on any device: request it on your phone, read the email on your laptop, type it in.
 
 **Email sending limits:** Supabase's built-in email service only sends a few emails per hour and is meant for testing. Before you share the app widely, set up custom SMTP under **Authentication → Emails → SMTP Settings**. Free options:
 
