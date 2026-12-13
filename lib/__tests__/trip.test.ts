@@ -87,3 +87,47 @@ describe("return trips (back to Duke)", () => {
     expect(paramsToTrip(new URLSearchParams(qs))).toEqual(ret);
   });
 });
+
+describe("earliest + latest leave times (going out)", () => {
+  it("defaults both to 2 hours before a flight, 30 min before a train", async () => {
+    const { defaultLeaveTime } = await import("../trip");
+    expect(defaultLeaveTime("rdu", "2026-12-14", "10:00")).toBe("08:00");
+    expect(defaultLeaveTime("amtrak", "2026-12-14", "10:00")).toBe("09:30");
+  });
+
+  it("the default (both 8:00) is a valid trip that leaves at 8:00am", async () => {
+    const { bufferFromLatestLeave } = await import("../trip");
+    const buf = bufferFromLatestLeave("rdu", "2026-12-14", "10:00", "08:00")!;
+    expect(buf).toBe(95);
+    const r = parseTrip({ ...base, bufferMinutes: buf, earliestTime: "08:00" }, now);
+    expect(r.ok && [formatTime(r.window.earliest), formatTime(r.window.latest)]).toEqual(["8:00am", "8:00am"]);
+  });
+
+  it("reads late=HH:MM from the URL in place of buf", async () => {
+    const { paramsToTrip } = await import("../trip");
+    const f = paramsToTrip(new URLSearchParams("dest=rdu&date=2026-12-14&time=10:00&early=07:00&late=08:15"))!;
+    const r = parseTrip(f, now);
+    expect(r.ok && [formatTime(r.window.earliest), formatTime(r.window.latest)]).toEqual(["7:00am", "8:15am"]);
+  });
+
+  it("rejects a latest time too close to the flight", async () => {
+    const { bufferFromLatestLeave } = await import("../trip");
+    const buf = bufferFromLatestLeave("rdu", "2026-12-14", "10:00", "09:00")!;
+    const r = parseTrip({ ...base, bufferMinutes: buf, earliestTime: "08:00" }, now);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/too late.*8:35am/);
+  });
+
+  it("rejects an earliest time after the latest", async () => {
+    const { bufferFromLatestLeave } = await import("../trip");
+    const buf = bufferFromLatestLeave("rdu", "2026-12-14", "10:00", "07:30")!;
+    const r = parseTrip({ ...base, bufferMinutes: buf, earliestTime: "08:00" }, now);
+    expect(!r.ok && r.error).toMatch(/after your latest time/);
+  });
+
+  it("puts a late-night latest time on the night before an early flight", async () => {
+    const { resolveLatestLeave } = await import("../trip");
+    const dep = easternToDate("2026-12-14", "06:00");
+    expect(formatDateTime(resolveLatestLeave(dep, "23:30")!)).toMatch(/Dec 13/);
+  });
+});

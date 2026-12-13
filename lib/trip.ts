@@ -2,7 +2,7 @@
 
 import { getDestination, type Direction } from "./destinations";
 import { computeReturnWindow, computeWindow, latestLeave, readyToLeave, type Window } from "./matching";
-import { addMinutes, easternDateKey, easternTimeKey, easternToDate, MINUTE } from "./time";
+import { addMinutes, easternDateKey, easternTimeKey, easternToDate, formatTime, MINUTE, minutesBetween } from "./time";
 
 /**
  * The form asks for "earliest I'd leave" as a clock time. Put it on the same
@@ -31,6 +31,43 @@ export function resolveLatest(earliest: Date, timeStr: string): Date | null {
   return null;
 }
 
+/**
+ * Going out: the form asks for "latest I'd leave campus" as a clock time.
+ * Put it on the departure day, or the day before if it's after the departure
+ * time (e.g. 6:00am flight, latest 11:30pm → the night before).
+ */
+export function resolveLatestLeave(departure: Date, timeStr: string): Date | null {
+  const sameDay = easternToDate(easternDateKey(departure), timeStr);
+  if (sameDay < departure) return sameDay;
+  const dayBefore = easternToDate(easternDateKey(addMinutes(sameDay, -24 * 60)), timeStr);
+  return departure.getTime() - dayBefore.getTime() <= 24 * 60 * MINUTE ? dayBefore : null;
+}
+
+/**
+ * Going out: a "latest I'd leave campus" time, stored as the buffer at the
+ * destination (latest leave = departure − buffer − drive). Null if invalid.
+ */
+export function bufferFromLatestLeave(destination: string, date: string, departureTime: string, latestTime: string): number | null {
+  const dest = getDestination(destination);
+  if (!dest || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(departureTime) || !/^\d{2}:\d{2}$/.test(latestTime)) {
+    return null;
+  }
+  const departure = easternToDate(date, departureTime);
+  const latest = resolveLatestLeave(departure, latestTime);
+  return latest ? minutesBetween(latest, departure) - dest.driveMinutes : null;
+}
+
+/** Going out: the default for both "earliest" and "latest I'd leave campus" (HH:MM). */
+export function defaultLeaveTime(destination: string, date: string, departureTime: string): string {
+  const dest = getDestination(destination);
+  if (!dest) return "";
+  try {
+    return easternTimeKey(addMinutes(easternToDate(date, departureTime), -dest.defaultLeaveBeforeMinutes));
+  } catch {
+    return "";
+  }
+}
+
 export interface TripFields {
   destination: string;
   /** "to" = Duke → destination (default); "from" = destination → Duke. */
@@ -55,10 +92,20 @@ export function parseTrip(f: TripFields, now: Date = new Date()): ParsedTrip {
   if (!dest) return { ok: false, error: "Pick a destination." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return { ok: false, error: "Pick a date." };
   if (!/^\d{2}:\d{2}$/.test(f.departureTime)) return { ok: false, error: `Enter your ${dest.departureNoun} time.` };
+  const departure = easternToDate(f.date, f.departureTime);
+  if (f.direction !== "from" && Number.isFinite(f.bufferMinutes)) {
+    // Going out, the buffer comes from "latest I'd leave campus".
+    if (f.bufferMinutes < dest.minArrivalBeforeDepartureMinutes) {
+      const deadline = latestLeave(departure, dest.minArrivalBeforeDepartureMinutes, dest.driveMinutes);
+      return { ok: false, error: `That's too late to make your ${dest.departureNoun}. Leave campus by ${formatTime(deadline)} at the latest.` };
+    }
+    if (f.bufferMinutes > 360) {
+      return { ok: false, error: `Your latest time is more than 6 hours before your ${dest.departureNoun}. Pick a later time.` };
+    }
+  }
   if (!Number.isFinite(f.bufferMinutes) || f.bufferMinutes < 0 || f.bufferMinutes > 360) {
     return { ok: false, error: "That buffer doesn't look right." };
   }
-  const departure = easternToDate(f.date, f.departureTime);
 
   if (f.direction === "from") {
     const ready = readyToLeave(departure, f.bufferMinutes);
@@ -88,7 +135,8 @@ export function parseTrip(f: TripFields, now: Date = new Date()): ParsedTrip {
 
 // ── Trip ⇄ URL ───────────────────────────────────────────────────────────────
 // Visitors can browse rides before signing in, so the trip lives in the URL:
-// /rides?dest=rdu&date=2026-12-14&time=10:00&early=08:00&buf=90
+// /rides?dest=rdu&date=2026-12-14&time=10:00&early=08:00&buf=95
+// (Forms may send late=HH:MM instead of buf when leaving Duke; it's converted.)
 // /rides?dir=from&dest=rdu&date=2026-12-14&time=15:00&buf=30&wait=16:30
 
 type Params = URLSearchParams | Record<string, string | string[] | undefined>;
@@ -121,6 +169,10 @@ export function paramsToTrip(p: Params): TripFields | null {
     bufferMinutes: Number(read(p, "buf")),
   };
   if (direction === "from") f.latestTime = read(p, "wait");
+  else if (read(p, "late")) {
+    const buf = bufferFromLatestLeave(f.destination, f.date, f.departureTime, read(p, "late"));
+    f.bufferMinutes = buf ?? NaN;
+  }
   return f.destination && f.date && f.departureTime ? f : null;
 }
 

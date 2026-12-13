@@ -48,6 +48,11 @@ export interface Destination {
   lng: number;
   /** Typical drive time from campus, in minutes. */
   driveMinutes: number;
+  /**
+   * Going out: the trip form pre-fills both "earliest" and "latest I'd leave
+   * campus" with this many minutes before departure (e.g. 2 hours for a flight).
+   */
+  defaultLeaveBeforeMinutes: number;
   /** Default time you want to arrive before departure, in minutes. */
   defaultBufferMinutes: number;
   bufferOptions: BufferOption[];
@@ -82,6 +87,7 @@ export const DESTINATIONS: Destination[] = [
     lat: 35.8801,
     lng: -78.788,
     driveMinutes: 25,
+    defaultLeaveBeforeMinutes: 120,
     defaultBufferMinutes: 90,
     bufferOptions: [
       { label: "90 min (domestic)", minutes: 90 },
@@ -111,6 +117,7 @@ export const DESTINATIONS: Destination[] = [
     lat: 35.9967,
     lng: -78.9069,
     driveMinutes: 10,
+    defaultLeaveBeforeMinutes: 30,
     defaultBufferMinutes: 20,
     bufferOptions: [
       { label: "20 min", minutes: 20 },
@@ -139,6 +146,7 @@ export const DESTINATIONS: Destination[] = [
     lat: 35.9972,
     lng: -78.9052,
     driveMinutes: 10,
+    defaultLeaveBeforeMinutes: 30,
     defaultBufferMinutes: 20,
     bufferOptions: [
       { label: "20 min", minutes: 20 },

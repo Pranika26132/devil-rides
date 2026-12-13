@@ -25,7 +25,7 @@ import {
   nextJoinNeedsXl,
   type RideWithMembers,
 } from "@/lib/rides";
-import { formatDate, formatTime } from "@/lib/time";
+import { easternTimeKey, formatDate, formatTime } from "@/lib/time";
 import { paramsToTrip, parseTrip, tripToParams, type TripFields } from "@/lib/trip";
 import { joinRide, postRide } from "./actions";
 
@@ -117,7 +117,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
         <h1 className="text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em] text-navy text-balance">
           {describeWindow(window, direction, dest.placePhrase)}
         </h1>
-        <AdjustTimes fields={fields} dest={dest} />
+        <AdjustTimes fields={fields} dest={dest} latestLeave={easternTimeKey(window.latest)} />
       </header>
 
       <Flash sp={sp} />
@@ -282,10 +282,9 @@ function PostRide({
   );
 }
 
-/** Tucked-away form to change the flexible time and buffer (defaults are filled in). */
-function AdjustTimes({ fields, dest }: { fields: TripFields; dest: Destination }) {
+/** Tucked-away form to change your times (current values are filled in). */
+function AdjustTimes({ fields, dest, latestLeave }: { fields: TripFields; dest: Destination; latestLeave: string }) {
   const out = fields.direction === "to";
-  const options = out ? dest.bufferOptions : dest.returnBufferOptions;
   return (
     <details className="group text-sm">
       <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1.5 font-semibold text-navy select-none hover:underline [&::-webkit-details-marker]:hidden">
@@ -297,31 +296,43 @@ function AdjustTimes({ fields, dest }: { fields: TripFields; dest: Destination }
         <input type="hidden" name="dest" value={fields.destination} />
         <input type="hidden" name="date" value={fields.date} />
         <input type="hidden" name="time" value={fields.departureTime} />
-        <div>
-          <label htmlFor="flex" className="label">
-            {out ? "Earliest I'd leave campus" : `Latest I'd wait at ${dest.placePhrase}`}
-          </label>
-          <input
-            id="flex"
-            name={out ? "early" : "wait"}
-            type="time"
-            required
-            defaultValue={out ? fields.earliestTime : fields.latestTime}
-            className="field"
-          />
-        </div>
-        <div>
-          <label htmlFor="buf" className="label">
-            {out ? `Time at ${dest.placePhrase} before my ${dest.departureNoun}` : "Time to get off and get bags"}
-          </label>
-          <select id="buf" name="buf" defaultValue={fields.bufferMinutes} className="field">
-            {options.map((o) => (
-              <option key={o.minutes} value={o.minutes}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        {out ? (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="early" className="label">
+                Earliest I&apos;d leave campus
+              </label>
+              <input id="early" name="early" type="time" required defaultValue={fields.earliestTime} className="field data" />
+            </div>
+            <div>
+              <label htmlFor="late" className="label">
+                Latest I&apos;d leave campus
+              </label>
+              <input id="late" name="late" type="time" required defaultValue={latestLeave} className="field data" />
+            </div>
+          </div>
+        ) : (
+          <>
+            <div>
+              <label htmlFor="wait" className="label">
+                Latest I&apos;d wait at {dest.placePhrase}
+              </label>
+              <input id="wait" name="wait" type="time" required defaultValue={fields.latestTime} className="field data" />
+            </div>
+            <div>
+              <label htmlFor="buf" className="label">
+                Time to get off and get bags
+              </label>
+              <select id="buf" name="buf" defaultValue={fields.bufferMinutes} className="field">
+                {dest.returnBufferOptions.map((o) => (
+                  <option key={o.minutes} value={o.minutes}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        )}
         <button className="btn-secondary w-full">Update</button>
         <Link href={out ? "/trip/new?dir=to" : "/trip/new?dir=from"} className="block text-center text-muted underline">
           Change trip

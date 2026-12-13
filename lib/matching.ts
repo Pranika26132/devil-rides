@@ -50,7 +50,7 @@ export function computeWindow(input: {
   if (input.earliestLeave.getTime() > latest.getTime()) {
     return {
       ok: false,
-      error: `Your earliest time is after ${formatTime(latest)}, the latest you can leave and still make it. Pick an earlier time.`,
+      error: `Your earliest time is after your latest time (${formatTime(latest)}). Pick an earlier time.`,
     };
   }
   return { ok: true, window: { earliest: input.earliestLeave, latest } };
