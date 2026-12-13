@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { DUKE_EMAIL_RE } from "@/lib/duke";
-import { AUTH_CHANNEL, LOGIN_TTL_MS, parsePending, POLL_MS, readPendingRaw, RESEND_AFTER_MS, writePendingRaw, type PendingLogin } from "@/lib/login";
+import { AUTH_CHANNEL, LOGIN_TTL_MS, matchCode, parsePending, POLL_MS, readPendingRaw, RESEND_AFTER_MS, writePendingRaw, type PendingLogin } from "@/lib/login";
 import { pollLogin, startLogin } from "./actions";
 
 interface Props {
@@ -196,6 +196,10 @@ function Waiting({
           minutes. You can open the link on your phone or this computer.
         </p>
         <p className="text-muted">Check spam if you don&apos;t see it.</p>
+      </div>
+      <div className="notice flex items-center justify-between gap-3">
+        <span className="text-muted">Opening it on your phone? It should show this code:</span>
+        <span className="text-xl font-semibold tracking-[0.15em] tabular-nums">{matchCode(pending.id)}</span>
       </div>
       <p className="flex items-center gap-2 text-sm text-muted">
         <span className="size-2 animate-pulse rounded-full bg-navy" aria-hidden />

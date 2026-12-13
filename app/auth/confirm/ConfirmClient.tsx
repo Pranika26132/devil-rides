@@ -104,7 +104,7 @@ export default function ConfirmClient({
       <div className="space-y-2">
         <h1 className="title">Sign in on your other device?</h1>
         <p className="text-muted">
-          Only approve if you just asked to sign in on another computer or phone, and it shows this code:
+          You started signing in on another computer or phone. Approve only if it shows this code:
         </p>
         <p className="notice text-center text-3xl font-semibold tracking-[0.2em] tabular-nums">{matchCode(id)}</p>
       </div>
@@ -121,7 +121,7 @@ export default function ConfirmClient({
           })
         }
       >
-        {pending ? "Approving…" : "Approve"}
+        {pending ? "Approving…" : "Approve sign-in on your other device"}
       </button>
       <button className="btn-secondary w-full" disabled={pending} onClick={() => signInHere("/my")}>
         Sign in on this phone instead

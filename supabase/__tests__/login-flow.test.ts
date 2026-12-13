@@ -224,3 +224,21 @@ describe("@duke.edu only", () => {
     expect(b.jar.session).toBeNull();
   });
 });
+
+describe("the email template", () => {
+  it("links to /auth/confirm/<request id> so another device can approve", async () => {
+    const start = await startLoginFlow({ anon, siteUrl: SITE }, "alex@duke.edu");
+    if (!start.ok) throw new Error(start.error);
+    const html = readFileSync(path.resolve(import.meta.dirname, "../email-templates/sign-in.html"), "utf8");
+    // Render like Supabase: {{ .RedirectTo }} is our emailRedirectTo.
+    const rendered = html.replace(/\{\{ \.RedirectTo \}\}/g, lastLink().redirectTo).replace(/\{\{ \.TokenHash \}\}/g, "tok123");
+    const href = rendered.match(/href="([^"]+)"/)?.[1];
+    expect(href).toBeDefined();
+    const url = new URL(href!.replace(/&amp;/g, "&"));
+    expect(url.origin).toBe(SITE);
+    expect(url.pathname).toBe(`/auth/confirm/${start.id}`);
+    expect(url.searchParams.get("token_hash")).toBe("tok123");
+    expect(url.searchParams.get("type")).toBe("email");
+    expect(html).not.toMatch(/\{\{ \.Token \}\}/); // no code
+  });
+});
