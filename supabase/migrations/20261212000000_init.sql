@@ -27,7 +27,8 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not public.is_duke_email(new.email) then
+  -- Guest (anonymous) accounts have no email and are allowed.
+  if coalesce(new.email, '') <> '' and not public.is_duke_email(new.email) then
     raise exception 'Devil Rides is only for @duke.edu email addresses.'
       using errcode = 'check_violation';
   end if;

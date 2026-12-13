@@ -383,3 +383,34 @@ describe("guest accounts", () => {
     await expect(as("guest:g3", "select * from public.rate_events")).rejects.toThrow(/permission denied/);
   });
 });
+
+describe("guest sign-up survives re-running older migrations", () => {
+  const dir = path.resolve(import.meta.dirname, "../migrations");
+  const run = async (f: string) => db.exec(readFileSync(path.join(dir, f), "utf8"));
+
+  it("allows anonymous users with null or empty email, even after test_emails.sql is re-run", async () => {
+    await run("20261212010000_test_emails.sql"); // used to put the strict check back
+    await db.query("insert into auth.users (id, email, email_confirmed_at, is_anonymous) values (gen_random_uuid(), null, null, true)");
+    await db.query("insert into auth.users (id, email, email_confirmed_at, is_anonymous) values (gen_random_uuid(), '', null, true)");
+  });
+
+  it("still requires @duke.edu for any email that is set, including a guest's email change", async () => {
+    await run("20261213010000_fix_guest_email_check.sql"); // and running the fix twice is fine
+    await expect(db.query("insert into auth.users (id, email) values (gen_random_uuid(), 'x@gmail.com')")).rejects.toThrow(/only for @duke.edu/);
+    const id = (await db.query<{ id: string }>(
+      "insert into auth.users (id, email, email_confirmed_at, is_anonymous) values (gen_random_uuid(), null, null, true) returning id",
+    )).rows[0].id;
+    await expect(db.query("update auth.users set email_change = 'x@gmail.com' where id = $1", [id])).rejects.toThrow(/only for @duke.edu/);
+    await expect(db.query("update auth.users set email = 'x@gmail.com' where id = $1", [id])).rejects.toThrow(/only for @duke.edu/);
+    await db.query("update auth.users set email_change = 'guest@duke.edu' where id = $1", [id]);
+    await db.query("update auth.users set email = email_change, email_change = '', is_anonymous = false where id = $1", [id]);
+  });
+
+  it("leaves exactly one email-check trigger on auth.users", async () => {
+    const rows = (await db.query<{ fn: string }>(
+      `select tgfoid::regprocedure::text as fn from pg_trigger
+       where tgrelid = 'auth.users'::regclass and not tgisinternal and tgname <> 'sync_verified_from_auth'`,
+    )).rows;
+    expect(rows.map((r) => r.fn)).toEqual(["enforce_allowed_email()"]);
+  });
+});

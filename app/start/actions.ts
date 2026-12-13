@@ -11,7 +11,8 @@ import { createClient } from "@/lib/supabase/server";
 export async function adoptGuestSession(accessToken: string, refreshToken: string): Promise<{ ok: boolean; error?: string }> {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-  if (error || !data.user) return { ok: false, error: "Couldn't start your session. Please try again." };
+  if (error) return { ok: false, error: `Couldn't save your session: ${error.message}${error.code ? ` (${error.code})` : ""}` };
+  if (!data.user) return { ok: false, error: "Couldn't save your session: no user returned." };
   if (!data.user.is_anonymous && !isAllowedEmail(data.user.email)) {
     await supabase.auth.signOut({ scope: "local" });
     return { ok: false, error: "Only @duke.edu email addresses can use this app." };
