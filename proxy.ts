@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { AUTH_COOKIE_OPTIONS } from "./lib/supabase/cookies";
 
 // Pages anyone can open without signing in. Browsing rides is open;
 // signing in is only needed to join, post, or see who's in a ride.
@@ -11,8 +12,10 @@ function isPublic(pathname: string) {
 }
 
 /**
- * Runs before every page: refreshes the Supabase session cookie and sends
- * signed-out visitors to /login.
+ * Runs before every page and server action: refreshes the Supabase session
+ * (new access token when it's near expiry, cookies re-stamped for 400 days)
+ * and sends signed-out visitors to /login. It never signs anyone out; only
+ * "Log out" does.
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -22,6 +25,7 @@ export async function proxy(request: NextRequest) {
   if (!url || !key) return response; // not configured yet; pages show a setup error
 
   const supabase = createServerClient(url, key, {
+    cookieOptions: AUTH_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -30,7 +34,8 @@ export async function proxy(request: NextRequest) {
         for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
         response = NextResponse.next({ request });
         for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options);
+          // Keep the long lifetime even if a library default changes; maxAge 0 (log out) passes through.
+          response.cookies.set(name, value, { ...options, ...(options.maxAge === 0 ? {} : { maxAge: AUTH_COOKIE_OPTIONS.maxAge }) });
         }
         for (const [k, v] of Object.entries(headers ?? {})) response.headers.set(k, v);
       },

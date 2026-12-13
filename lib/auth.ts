@@ -37,14 +37,24 @@ export async function requireUser(nextPath = "/my") {
   return { supabase, user };
 }
 
-/** Signed in AND has finished profile setup, or redirect to /profile. */
+/** Setup is done once the profile has a first name. */
+export function isProfileComplete(profile: Pick<Profile, "first_name"> | null | undefined): profile is Profile {
+  return !!profile?.first_name?.trim();
+}
+
+/**
+ * Signed in AND has finished profile setup, or redirect to setup (once).
+ * A database error is thrown, never treated as "no profile", so a hiccup
+ * can't send a returning student back to setup.
+ */
 export async function requireProfile(nextPath = "/my") {
   const ctx = await requireUser(nextPath);
-  const { data: profile } = await ctx.supabase
+  const { data: profile, error } = await ctx.supabase
     .from("profiles")
     .select("id, first_name, class_year")
     .eq("id", ctx.user.id)
     .maybeSingle<Profile>();
-  if (!profile) redirect(`/profile?setup=1&next=${encodeURIComponent(nextPath)}`);
+  if (error) throw new Error(error.message);
+  if (!isProfileComplete(profile)) redirect(`/profile?setup=1&next=${encodeURIComponent(nextPath)}`);
   return { ...ctx, profile };
 }
