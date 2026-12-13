@@ -1,8 +1,8 @@
-# Duber
+# Devil Rides
 
-A ride-share coordinator for Duke students. You enter your flight, train, or bus time and the earliest you'd leave campus. Duber shows other students heading the same way, ranked by how well the timing fits. Once you're in a ride together, you can see each other's contact info and split an Uber or Lyft.
+A ride-share coordinator for Duke students. You enter your flight, train, or bus time and the earliest you'd leave campus. Devil Rides shows other students heading the same way, ranked by how well the timing fits. Once you're in a ride together, you can see each other's contact info and split an Uber or Lyft.
 
-Duber doesn't book rides or handle payments. It only matches people.
+Devil Rides doesn't book rides or handle payments. It only matches people.
 
 > The app's name is set in one place: `lib/config.ts` (`APP_NAME`).
 

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Destinations. Edit this file to change where Duber goes.
+// Destinations. Edit this file to change where Devil Rides goes.
 //
 // Adding a destination: add an entry to DESTINATIONS below. The database stores
 // the `id` as plain text, so no migration is needed.

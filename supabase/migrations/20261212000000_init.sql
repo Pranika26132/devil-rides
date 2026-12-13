@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
--- Duber: initial schema
+-- Devil Rides: initial schema
 --   • Duke-only sign-up (trigger on auth.users)
 --   • profiles, contact_methods, trips, rides, ride_members, ride_interest, reports
 --   • Row Level Security on every table
@@ -28,7 +28,7 @@ set search_path = ''
 as $$
 begin
   if not public.is_duke_email(new.email) then
-    raise exception 'Duber is only for @duke.edu email addresses.'
+    raise exception 'Devil Rides is only for @duke.edu email addresses.'
       using errcode = 'check_violation';
   end if;
   return new;
