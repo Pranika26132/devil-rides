@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile, safeNext } from "@/lib/auth";
 import { ensureTrip, friendlyDbError } from "@/lib/rides";
-import { easternToDate } from "@/lib/time";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 
@@ -44,23 +43,6 @@ export async function joinRide(fd: FormData) {
   redirect(`/rides/${rideId}?joined=1`);
 }
 
-export async function expressInterest(fd: FormData) {
-  const tripQuery = str(fd, "trip");
-  const rideId = str(fd, "ride_id");
-  const { supabase, user } = await requireProfile(intentUrl(tripQuery, "interest", rideId));
-  const t = await ensureTrip(supabase, user.id, tripQuery);
-  if (!t.ok) redirect(back(fd, "/trip/new", { error: t.error }));
-  const { error } = await supabase.rpc("express_interest", { p_ride_id: rideId, p_trip_id: t.tripId });
-  if (error) redirect(back(fd, "/my", { error: friendlyDbError(error.message) }));
-  redirect(back(fd, "/my", { notice: "We told the ride's organizer you're interested." }));
-}
-
-export async function withdrawInterest(fd: FormData) {
-  const { supabase, user } = await requireProfile();
-  await supabase.from("ride_interest").delete().eq("ride_id", str(fd, "ride_id")).eq("user_id", user.id);
-  redirect(back(fd, "/my", {}));
-}
-
 export async function postRide(fd: FormData) {
   const tripQuery = str(fd, "trip");
   const capacity = Number(str(fd, "capacity")) === 6 ? 6 : 4;
@@ -79,37 +61,6 @@ export async function leaveRide(fd: FormData) {
   if (error) redirect(back(fd, "/my", { error: friendlyDbError(error.message) }));
   revalidatePath("/my");
   redirect("/my?notice=" + encodeURIComponent("You left the ride."));
-}
-
-/** Creator edits: leave time (Eastern "YYYY-MM-DDTHH:MM"), capacity, open/closed. */
-export async function updateRide(fd: FormData) {
-  const { supabase } = await requireProfile();
-  const rideId = str(fd, "ride_id");
-  const leaveLocal = str(fd, "leave_at_local");
-  const leaveIso = str(fd, "leave_at_iso");
-  let leaveAt: string | null = null;
-  try {
-    if (leaveIso) leaveAt = new Date(leaveIso).toISOString();
-    else if (leaveLocal) {
-      const [d, t] = leaveLocal.split("T");
-      leaveAt = easternToDate(d, t.slice(0, 5)).toISOString();
-    }
-  } catch {
-    redirect(`/rides/${rideId}?error=` + encodeURIComponent("That time doesn't look right."));
-  }
-  if (leaveAt && new Date(leaveAt) < new Date()) {
-    redirect(`/rides/${rideId}?error=` + encodeURIComponent("Pick a time in the future."));
-  }
-  const cap = str(fd, "capacity");
-  const status = str(fd, "status");
-  const { error } = await supabase.rpc("update_ride", {
-    p_ride_id: rideId,
-    p_leave_at: leaveAt,
-    p_capacity: cap ? (Number(cap) === 6 ? 6 : 4) : null,
-    p_status: status === "open" || status === "closed" ? status : null,
-  });
-  if (error) redirect(`/rides/${rideId}?error=` + encodeURIComponent(friendlyDbError(error.message)));
-  redirect(`/rides/${rideId}?notice=` + encodeURIComponent("Ride updated."));
 }
 
 export async function reportAction(fd: FormData) {

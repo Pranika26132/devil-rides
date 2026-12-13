@@ -4,67 +4,38 @@ import { redirect } from "next/navigation";
 import { requireUser, safeNext } from "@/lib/auth";
 import { friendlyDbError } from "@/lib/rides";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { CONTACT_FIELDS, type ContactKind } from "@/lib/types";
 
 export interface ProfileState {
   error?: string;
   saved?: boolean;
 }
 
-function cleanContact(kind: ContactKind, raw: string): string | { error: string } {
-  const v = raw.trim();
-  if (!v) return "";
-  if (v.length > 100) return { error: "Contact info must be under 100 characters." };
-  switch (kind) {
-    case "phone": {
-      const digits = v.replace(/\D/g, "");
-      if (digits.length < 10 || digits.length > 15) return { error: "That phone number doesn't look right." };
-      return v;
-    }
-    case "instagram":
-      return v.replace(/^@+/, "").replace(/\s/g, "");
-    case "duke_email":
-      return v.toLowerCase();
-    default:
-      return v;
-  }
-}
-
 export async function saveProfile(_prev: ProfileState, formData: FormData): Promise<ProfileState> {
   const { supabase, user } = await requireUser("/profile");
 
   const firstName = String(formData.get("first_name") ?? "").trim();
-  const classYearRaw = String(formData.get("class_year") ?? "").trim();
   if (!firstName) return { error: "Please enter your first name." };
   if (firstName.length > 40) return { error: "First name is too long." };
-  const classYear = classYearRaw ? Number(classYearRaw) : null;
-  if (classYear !== null && (!Number.isInteger(classYear) || classYear < 1950 || classYear > 2100)) {
-    return { error: "Class year should look like 2028." };
+
+  const phone = String(formData.get("phone") ?? "").trim();
+  if (phone) {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 10 || digits.length > 15) return { error: "That phone number doesn't look right." };
   }
 
-  const { error: profileError } = await supabase
-    .from("profiles")
-    .upsert({ id: user.id, first_name: firstName, class_year: classYear });
+  const { error: profileError } = await supabase.from("profiles").upsert({ id: user.id, first_name: firstName });
   if (profileError) return { error: friendlyDbError(profileError.message) };
 
-  const keep: { user_id: string; kind: ContactKind; value: string; shared: boolean }[] = [];
-  const remove: ContactKind[] = [];
-  for (const { kind } of CONTACT_FIELDS) {
-    const cleaned = cleanContact(kind, String(formData.get(`contact_${kind}`) ?? ""));
-    if (typeof cleaned !== "string") return cleaned;
-    if (cleaned) keep.push({ user_id: user.id, kind, value: cleaned, shared: formData.get(`share_${kind}`) === "on" });
-    else remove.push(kind);
-  }
-  if (keep.length) {
-    const { error } = await supabase.from("contact_methods").upsert(keep);
-    if (error) return { error: friendlyDbError(error.message) };
-  }
-  if (remove.length) {
-    await supabase.from("contact_methods").delete().eq("user_id", user.id).in("kind", remove);
-  }
+  // Duke email is always shared with your ride group; phone too if you add it.
+  const rows = [{ user_id: user.id, kind: "duke_email", value: user.email.toLowerCase(), shared: true }];
+  if (phone) rows.push({ user_id: user.id, kind: "phone", value: phone, shared: true });
+  const { error } = await supabase.from("contact_methods").upsert(rows);
+  if (error) return { error: friendlyDbError(error.message) };
+  const remove = phone ? ["instagram", "other"] : ["phone", "instagram", "other"];
+  await supabase.from("contact_methods").delete().eq("user_id", user.id).in("kind", remove);
 
   const next = String(formData.get("next") ?? "");
-  if (formData.get("setup") === "1") redirect(safeNext(next, "/trip/new"));
+  if (formData.get("setup") === "1" || next) redirect(safeNext(next, "/my"));
   return { saved: true };
 }
 

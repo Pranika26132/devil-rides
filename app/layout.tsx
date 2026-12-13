@@ -28,14 +28,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               {APP_NAME}
             </Link>
             <div className="flex items-center gap-1 text-sm font-semibold">
-              <Link href="/trip/new" className="rounded-lg px-3 py-2 text-duke hover:bg-duke-50">
-                + Trip
-              </Link>
               <Link href="/my" className="rounded-lg px-3 py-2 text-ink hover:bg-duke-50">
                 My rides
               </Link>
-              <Link href="/profile" className="rounded-lg px-3 py-2 text-ink hover:bg-duke-50">
-                Profile
+              <Link href="/profile" aria-label="Profile" className="rounded-lg px-3 py-2 text-ink hover:bg-duke-50">
+                👤
               </Link>
             </div>
           </nav>

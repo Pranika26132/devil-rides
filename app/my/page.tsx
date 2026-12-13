@@ -24,44 +24,30 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
   ]);
 
   const rideIds = (memberships ?? []).map((m) => m.ride_id as string);
-  const [{ data: rides }, { data: counts }, { data: interest }] = rideIds.length
+  const [{ data: rides }, { data: counts }] = rideIds.length
     ? await Promise.all([
         supabase.from("rides").select("*").in("id", rideIds).returns<Ride[]>(),
         supabase.from("ride_members").select("ride_id").in("ride_id", rideIds),
-        supabase.from("ride_interest").select("ride_id").in("ride_id", rideIds),
       ])
-    : [{ data: [] as Ride[] }, { data: [] }, { data: [] }];
+    : [{ data: [] as Ride[] }, { data: [] }];
 
   const rideById = new Map((rides ?? []).map((r) => [r.id, r]));
   const memberCount = (rid: string) => (counts ?? []).filter((c) => c.ride_id === rid).length;
   const tripRide = new Map((memberships ?? []).map((m) => [m.trip_id as string, m.ride_id as string]));
-
-  // Interest notifications: only for rides I organize (RLS returns only those).
-  const interestByRide = new Map<string, number>();
-  for (const i of interest ?? []) {
-    const r = rideById.get(i.ride_id as string);
-    if (r && r.creator_id === user.id) interestByRide.set(r.id, (interestByRide.get(r.id) ?? 0) + 1);
-  }
 
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-duke-navy">Hi, {profile.first_name}</h1>
-          <p className="text-muted">Your upcoming trips and rides</p>
+          <p className="text-muted">Your upcoming rides</p>
         </div>
         <Link href="/trip/new" className="btn-primary px-4 text-sm">
-          + New trip
+          + Trip
         </Link>
       </div>
 
       <Flash sp={sp} />
-
-      {[...interestByRide.entries()].map(([rid, n]) => (
-        <Link key={rid} href={`/rides/${rid}`} className="notice block font-semibold">
-          🔔 {n} {n === 1 ? "person is" : "people are"} interested in your {formatTime(new Date(rideById.get(rid)!.leave_at))} ride →
-        </Link>
-      ))}
 
       {(trips ?? []).length === 0 ? (
         <div className="card text-center">

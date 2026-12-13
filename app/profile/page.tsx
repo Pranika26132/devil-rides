@@ -4,7 +4,7 @@ import ConfirmButton from "@/components/ConfirmButton";
 import { signOut } from "../login/actions";
 import { deleteAccount } from "./actions";
 import ProfileForm from "./ProfileForm";
-import type { ContactKind, ContactMethod, Profile } from "@/lib/types";
+import type { ContactMethod, Profile } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -17,10 +17,8 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
   ]);
 
   const setup = !profile;
-  const contacts: Partial<Record<ContactKind, { value: string; shared: boolean }>> = {};
-  for (const c of contactRows ?? []) contacts[c.kind] = { value: c.value, shared: c.shared };
-  // Duke email is prefilled and shared by default.
-  if (setup && !contacts.duke_email) contacts.duke_email = { value: user.email, shared: true };
+  const phone = (contactRows ?? []).find((c) => c.kind === "phone")?.value ?? "";
+  const nextParam = typeof sp.next === "string" ? sp.next : "";
 
   const errors: Record<string, string> = {
     delete: "We couldn't delete your account. Please try again.",
@@ -31,16 +29,16 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-duke-navy">{setup ? "Set up your profile" : "Your profile"}</h1>
-        <p className="mt-1 text-muted">{setup ? "Takes 30 seconds." : user.email}</p>
+        <h1 className="text-2xl font-extrabold text-duke-navy">{setup ? "Almost done" : "Your profile"}</h1>
+        <p className="mt-1 text-muted">{setup ? "Just two things." : user.email}</p>
       </div>
       {error && <p className="error">{error}</p>}
       <ProfileForm
         setup={setup}
-        next={safeNext(typeof sp.next === "string" ? sp.next : undefined, "/trip/new")}
+        next={setup ? safeNext(nextParam, "/my") : nextParam ? safeNext(nextParam) : ""}
+        email={user.email}
         firstName={profile?.first_name ?? ""}
-        classYear={profile?.class_year ?? null}
-        contacts={contacts}
+        phone={phone}
       />
       {!setup && (
         <div className="space-y-3 border-t border-line pt-6">
