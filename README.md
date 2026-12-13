@@ -48,7 +48,7 @@ npm install
 
 This creates the tables, the Row Level Security rules (contact info is only visible to people in the same ride), and the database check that blocks non-@duke.edu accounts.
 
-3. Do the same, in order, with `supabase/migrations/20261212010000_test_emails.sql` (the optional test-account list, see step 6) and `supabase/migrations/20261212020000_login_requests.sql` (cross-device sign-in).
+3. Do the same, in order, with `supabase/migrations/20261212010000_test_emails.sql` (the optional test-account list, see step 6). If you ran an older `login_requests` migration, also run `supabase/migrations/20261212040000_drop_login_requests.sql` to remove it.
 
 ### 4. Get your keys and fill in `.env.local`
 
@@ -79,10 +79,10 @@ In Supabase, go to **Authentication**:
 How sign-in works (and why):
 
 - Duke email runs on Microsoft 365, whose scanner opens links in emails before students do. So the link opens a page with a button, and nothing happens until a person taps it.
-- The browser you start on creates a short-lived sign-in request and keeps its secret in localStorage. It waits and checks every few seconds.
-- **Same browser:** tapping the button signs you in there, and the waiting tab continues by itself.
-- **Another device** (e.g. your phone): the page asks "Sign in on your other device?" and shows a 4-digit code that must match the waiting screen. **Approve** signs in the waiting browser; **Sign in on this phone instead** signs in the phone. The link works once.
-- Requests expire after 10 minutes, can be claimed once, and only by the browser holding the secret. The database side is `supabase/migrations/20261212020000_login_requests.sql`.
+- Tapping **Sign in** signs in the device you opened the link on and returns you to the page you started from.
+- If you open the link in the same browser you started in, the waiting "Check your inbox" tab notices and continues by itself (it also re-checks when you switch back to it).
+- If a link has expired or was used already, the page shows an email field with **Send a new link** right there.
+- Links last 1 hour: under **Authentication → Sign In / Providers → Email**, set **Email OTP Expiration** to `3600` (seconds) or more.
 
 **Email sending limits:** Supabase's built-in email service only sends a few emails per hour and is meant for testing. Before you share the app widely, set up custom SMTP under **Authentication → Emails → SMTP Settings**. Free options:
 

@@ -4,7 +4,7 @@ import ConfirmClient from "./ConfirmClient";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-// The email link: {{ .SiteURL }}/auth/confirm?token_hash=…&type=email
+// The email link: /auth/confirm?token_hash=…&type=email
 // Shows a "Sign in" button; verifying happens only on tap (Duke's scanner opens links).
 export default async function ConfirmPage({ searchParams }: PageProps<"/auth/confirm">) {
   const sp = await searchParams;
@@ -12,7 +12,7 @@ export default async function ConfirmPage({ searchParams }: PageProps<"/auth/con
   return (
     <ConfirmClient
       tokenHash={str(sp.token_hash)}
-      type="email"
+      type={str(sp.type) || "email"}
       next={str(sp.next) ? safeNext(str(sp.next)) : undefined}
     />
   );
