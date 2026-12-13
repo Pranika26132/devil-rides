@@ -390,12 +390,13 @@ describe("guest sign-up survives re-running older migrations", () => {
 
   it("allows anonymous users with null or empty email, even after test_emails.sql is re-run", async () => {
     await run("20261212010000_test_emails.sql"); // used to put the strict check back
+    await run("20261213020000_enforce_duke_email_guests.sql");
     await db.query("insert into auth.users (id, email, email_confirmed_at, is_anonymous) values (gen_random_uuid(), null, null, true)");
     await db.query("insert into auth.users (id, email, email_confirmed_at, is_anonymous) values (gen_random_uuid(), '', null, true)");
   });
 
   it("still requires @duke.edu for any email that is set, including a guest's email change", async () => {
-    await run("20261213010000_fix_guest_email_check.sql"); // and running the fix twice is fine
+    await run("20261213020000_enforce_duke_email_guests.sql"); // the fix restores it, and re-running is fine
     await expect(db.query("insert into auth.users (id, email) values (gen_random_uuid(), 'x@gmail.com')")).rejects.toThrow(/only for @duke.edu/);
     const id = (await db.query<{ id: string }>(
       "insert into auth.users (id, email, email_confirmed_at, is_anonymous) values (gen_random_uuid(), null, null, true) returning id",
@@ -411,6 +412,6 @@ describe("guest sign-up survives re-running older migrations", () => {
       `select tgfoid::regprocedure::text as fn from pg_trigger
        where tgrelid = 'auth.users'::regclass and not tgisinternal and tgname <> 'sync_verified_from_auth'`,
     )).rows;
-    expect(rows.map((r) => r.fn)).toEqual(["enforce_allowed_email()"]);
+    expect(rows.map((r) => r.fn)).toEqual(["enforce_duke_email()"]);
   });
 });

@@ -50,7 +50,7 @@ npm install
 This creates the tables, the Row Level Security rules (contact info is only visible to people in the same ride), and the database check that blocks non-@duke.edu accounts.
 
 3. Do the same, in order, with `supabase/migrations/20261212010000_test_emails.sql` (the optional test-account list, see step 6). If you ran an older `login_requests` migration, also run `supabase/migrations/20261212040000_drop_login_requests.sql` to remove it.
-4. Then `supabase/migrations/20261212030000_public_upcoming_rides.sql` and `supabase/migrations/20261213000000_guest_accounts.sql` (guest accounts, the verified badge, "verified students only" contact sharing, and rate limits). Finally `supabase/migrations/20261213010000_fix_guest_email_check.sql`, which makes sure the @duke.edu check lets guests (no email) through, whatever order the earlier files ran in.
+4. Then `supabase/migrations/20261212030000_public_upcoming_rides.sql` and `supabase/migrations/20261213000000_guest_accounts.sql` (guest accounts, the verified badge, "verified students only" contact sharing, and rate limits). Finally `supabase/migrations/20261213020000_enforce_duke_email_guests.sql`, which makes sure the @duke.edu check lets guests (no email) through, whatever order the earlier files ran in. Run it again if you ever re-run an older migration.
 
 ### 4. Get your keys and fill in `.env.local`
 
