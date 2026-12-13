@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Source_Sans_3, Source_Serif_4 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { cookies } from "next/headers";
 import NavBar from "@/components/NavLinks";
+import VerifyBanner from "@/components/VerifyBanner";
+import { VERIFY_BANNER_COOKIE } from "@/lib/constants";
 import { getSessionUser } from "@/lib/auth";
 import { APP_NAME, PRODUCTION_URL } from "@/lib/config";
 
@@ -25,20 +28,28 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 };
 
-async function isSignedIn(): Promise<boolean> {
+/** Signed out, a verified account, or a guest (who gets the verify banner). */
+async function sessionKind(): Promise<"none" | "verified" | "guest"> {
   try {
-    return !!(await getSessionUser()).user;
+    const { supabase, user } = await getSessionUser();
+    if (!user) return "none";
+    if (!user.isAnonymous) return "verified";
+    // Just verified but this browser still has the guest token? The database knows.
+    const { data } = await supabase.from("profiles").select("verified").eq("id", user.id).maybeSingle<{ verified: boolean }>();
+    return data?.verified ? "verified" : "guest";
   } catch {
-    return false;
+    return "none";
   }
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const signedIn = await isSignedIn();
+  const [kind, cookieStore] = await Promise.all([sessionKind(), cookies()]);
+  const bannerDismissed = cookieStore.get(VERIFY_BANNER_COOKIE)?.value === "1";
   return (
     <html lang="en" className={`${sans.variable} ${serif.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
-        <NavBar signedIn={signedIn} />
+        <NavBar signedIn={kind !== "none"} guest={kind === "guest"} />
+        {kind === "guest" && !bannerDismissed && <VerifyBanner />}
         <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-14">{children}</main>
         <footer className="border-t border-line px-4 py-6 text-center text-sm leading-relaxed text-muted">
           Not affiliated with Duke University, Uber, or Lyft. Use your judgment when riding with others.

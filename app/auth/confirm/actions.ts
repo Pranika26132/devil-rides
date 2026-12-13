@@ -4,7 +4,7 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { confirmFlow, type ConfirmResult } from "@/lib/login-flow";
 import { createClient } from "@/lib/supabase/server";
 
-const otpType = (t: string): EmailOtpType => (t === "magiclink" || t === "signup" ? t : "email");
+const otpType = (t: string): EmailOtpType => (t === "magiclink" || t === "signup" || t === "email_change" ? t : "email");
 
 /**
  * Sign in on THIS device. Only runs when the student taps the button, so

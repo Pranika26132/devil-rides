@@ -14,6 +14,8 @@ export interface UpcomingRide {
   capacity: number;
   /** First names in join order. Empty if the names aren't available. */
   firstNames: string[];
+  /** Verified-Duke flags, same order as firstNames (empty if unknown). */
+  verified?: boolean[];
 }
 
 export const HOME_LIMIT = 5;
@@ -64,6 +66,18 @@ export function riderNames(ride: Pick<UpcomingRide, "firstNames" | "count">): st
   return `${n.slice(0, 2).join(", ")} +${n.length - 2}`;
 }
 
+/** Up to `max` riders with their badges, plus how many more; null if names aren't available. */
+export function riderBadges(
+  ride: Pick<UpcomingRide, "firstNames" | "verified" | "count">,
+  max = 3,
+): { riders: { name: string; verified: boolean }[]; more: number } | null {
+  const names = ride.firstNames.map((s) => s.trim());
+  if (names.length === 0 || names.length !== ride.count || names.some((n) => !n)) return null;
+  const riders = names.map((name, i) => ({ name, verified: ride.verified?.[i] === true }));
+  const shown = riders.length > max ? riders.slice(0, max - 1) : riders;
+  return { riders: shown, more: riders.length - shown.length };
+}
+
 type Row = {
   id: string;
   destination: string;
@@ -72,6 +86,7 @@ type Row = {
   capacity: number;
   member_count: number;
   first_names: string[] | null;
+  verified?: boolean[] | null;
 };
 
 function toRide(r: Row): UpcomingRide | null {
@@ -85,6 +100,7 @@ function toRide(r: Row): UpcomingRide | null {
     count: r.member_count,
     capacity: r.capacity,
     firstNames: r.first_names ?? [],
+    verified: r.verified ?? [],
   };
 }
 

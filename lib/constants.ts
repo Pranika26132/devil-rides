@@ -30,3 +30,8 @@ export const TIMEZONE = "America/New_York";
 
 /** The landing-page "X Duke students have used…" counter only appears once at least this many have signed up. */
 export const PUBLIC_COUNTER_MIN = 10;
+
+/** Cookie set when a guest dismisses the "Verify your Duke email" banner. */
+export const VERIFY_BANNER_COOKIE = "verify_banner_dismissed";
+/** The banner comes back after this many days. */
+export const VERIFY_BANNER_SNOOZE_DAYS = 3;

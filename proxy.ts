@@ -2,9 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE_OPTIONS } from "./lib/supabase/cookies";
 
-// Pages anyone can open without signing in. Browsing rides is open;
-// signing in is only needed to join, post, or see who's in a ride.
-const PUBLIC_EXACT = ["/", "/login", "/trip/new", "/rides", "/rides/all", "/opengraph-image", "/twitter-image"];
+// Pages anyone can open without signing in. Browsing rides is open; joining
+// or posting makes a guest account (/start) if there's no session yet.
+const PUBLIC_EXACT = ["/", "/login", "/start", "/trip/new", "/rides", "/rides/all", "/opengraph-image", "/twitter-image"];
 const PUBLIC_PREFIX = ["/auth/"];
 
 function isPublic(pathname: string) {

@@ -27,57 +27,52 @@ export default async function AllRidesPage({ searchParams }: PageProps<"/rides/a
   }
   const rides = all.filter((r) => matchesFilter(r, filter));
   const days = groupByDay(rides);
-  const label = DEST_FILTERS.find((f) => f.key === filter)!.label;
 
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">All upcoming rides</h1>
-        <p className="text-muted">Soonest first. Rides drop off once they leave.</p>
+        {all.length > 0 && <p className="text-muted">Soonest first. Rides drop off once they leave.</p>}
       </div>
 
-      <nav aria-label="Filter by destination" className="flex flex-wrap gap-2">
-        {DEST_FILTERS.map((f) => {
-          const active = f.key === filter;
-          return (
-            <Link
-              key={f.key}
-              href={f.key === "all" ? "/rides/all" : `/rides/all?to=${f.key}`}
-              aria-current={active ? "page" : undefined}
-              className={`rounded-full border px-4 py-1.5 text-[15px] font-semibold transition-colors ${
-                active ? "border-navy bg-navy text-on-navy" : "border-line bg-white text-navy hover:border-navy"
-              }`}
-            >
-              {f.label}
-            </Link>
-          );
-        })}
-      </nav>
+      {all.length > 0 && (
+        <nav aria-label="Filter by destination" className="flex flex-wrap gap-2">
+          {DEST_FILTERS.map((f) => {
+            const active = f.key === filter;
+            return (
+              <Link
+                key={f.key}
+                href={f.key === "all" ? "/rides/all" : `/rides/all?to=${f.key}`}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-full border px-4 py-1.5 text-[15px] font-semibold transition-colors ${
+                  active ? "border-navy bg-navy text-on-navy" : "border-line bg-white text-navy hover:border-navy"
+                }`}
+              >
+                {f.label}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
       {failed ? (
         <p className="rounded-lg border border-line bg-white p-5">Couldn&apos;t load rides right now. Refresh to try again.</p>
       ) : days.length === 0 ? (
-        <div className="rounded-lg bg-navy p-5 text-on-navy">
-          <p className="text-lg font-semibold">
-            {all.length === 0 ? "No upcoming rides yet." : `No upcoming ${label} rides.`}
-          </p>
-          <p className="mt-1 text-on-navy-muted">
-            {all.length === 0 ? (
-              <>
-                <Link href="/" className="font-semibold text-amber underline-offset-2 hover:underline">
-                  Add your trip
-                </Link>{" "}
-                and post a ride. Others will see it here.
-              </>
-            ) : (
-              <>
-                <Link href="/rides/all" className="font-semibold text-amber underline-offset-2 hover:underline">
-                  See all {all.length} upcoming {all.length === 1 ? "ride" : "rides"}
-                </Link>
-              </>
-            )}
-          </p>
-        </div>
+        // No "no rides" box: point at what to do instead.
+        all.length > 0 ? (
+          <Link href="/rides/all" className="inline-flex font-semibold text-navy underline-offset-2 hover:underline">
+            See all {all.length} upcoming {all.length === 1 ? "ride" : "rides"} →
+          </Link>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Link href="/trip/new?dir=to" className="btn-primary w-full">
+              Leaving Duke: post or find a ride
+            </Link>
+            <Link href="/trip/new?dir=from" className="btn-secondary w-full text-navy">
+              Back to Duke: post or find a ride
+            </Link>
+          </div>
+        )
       ) : (
         <div className="space-y-8">
           {days.map((day) => (
@@ -97,7 +92,7 @@ export default async function AllRidesPage({ searchParams }: PageProps<"/rides/a
         </div>
       )}
 
-      <p className="text-sm text-muted">Duke email required to join. Anyone can browse.</p>
+      <p className="text-sm text-muted">No sign-up needed to join. Verified Duke students get a ✓ badge.</p>
     </div>
   );
 }

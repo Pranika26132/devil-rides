@@ -46,36 +46,29 @@ export default async function Home() {
         </div>
       </section>
 
-      <section aria-labelledby="upcoming" className="space-y-4">
-        <h2 id="upcoming" className="border-b border-line pb-3 text-xl font-semibold">
-          Upcoming Rides
-        </h2>
-        {failed ? (
-          <p className="rounded-lg border border-line bg-white p-5">Couldn&apos;t load rides right now. Refresh to try again.</p>
-        ) : rides.length === 0 ? (
-          <div className="rounded-lg bg-navy p-5 text-on-navy">
-            <p className="text-lg font-semibold">No upcoming rides yet.</p>
-            <p className="mt-1 text-on-navy-muted">Add your trip and post a ride. Others will see it here.</p>
-          </div>
-        ) : (
-          <>
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {rides.map((r) => (
-                <li key={r.id}>
-                  <UpcomingRideCard ride={r} />
-                </li>
-              ))}
-            </ul>
-            <Link href="/rides/all" className="inline-flex items-center gap-1 font-semibold text-navy underline-offset-2 hover:underline">
-              See all rides{total > rides.length && <> ({total})</>} →
-            </Link>
-          </>
-        )}
-        <p className="text-sm text-muted">
-          Duke email required to join. Anyone can browse.
-          {count !== null && count >= PUBLIC_COUNTER_MIN && <> {count.toLocaleString()} Duke students have used {APP_NAME}.</>}
-        </p>
-      </section>
+      {/* Only when there's something to show: no empty box, the start cards stay the focus. */}
+      {!failed && rides.length > 0 && (
+        <section aria-labelledby="upcoming" className="space-y-4">
+          <h2 id="upcoming" className="border-b border-line pb-3 text-xl font-semibold">
+            Upcoming Rides
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {rides.map((r) => (
+              <li key={r.id}>
+                <UpcomingRideCard ride={r} />
+              </li>
+            ))}
+          </ul>
+          <Link href="/rides/all" className="inline-flex items-center gap-1 font-semibold text-navy underline-offset-2 hover:underline">
+            See all rides{total > rides.length && <> ({total})</>} →
+          </Link>
+        </section>
+      )}
+
+      <p className="text-center text-sm text-muted">
+        No sign-up needed to join. Verify your Duke email to get a ✓ badge.
+        {count !== null && count >= PUBLIC_COUNTER_MIN && <> {count.toLocaleString()} students have used {APP_NAME}.</>}
+      </p>
     </div>
   );
 }

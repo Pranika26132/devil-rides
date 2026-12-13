@@ -10,7 +10,8 @@ const SUPABASE_SHIM = `
   create role anon nologin;
   create role authenticated nologin;
   create schema auth;
-  create table auth.users (id uuid primary key, email text);
+  create table auth.users (id uuid primary key, email text, email_change text default '',
+                           email_confirmed_at timestamptz default now(), is_anonymous boolean not null default false);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   create function auth.jwt() returns jsonb language sql stable as
@@ -29,13 +30,20 @@ type Who = keyof typeof ids;
 
 let db: PGlite;
 
-async function as<T = Record<string, unknown>>(who: Who | "anon", sql: string, params: unknown[] = []) {
+const guests: Record<string, string> = {};
+
+async function as<T = Record<string, unknown>>(who: Who | "anon" | `guest:${string}`, sql: string, params: unknown[] = []) {
   await db.exec("reset role");
-  if (who === "anon") {
+  if (who.startsWith("guest:")) {
+    const id = guests[who.slice(6)];
+    const claims = JSON.stringify({ sub: id, is_anonymous: true, email: "" });
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)`, [id, claims]);
+    await db.exec("set role authenticated");
+  } else if (who === "anon") {
     await db.exec(`set role anon; select set_config('request.jwt.claim.sub', '', false); select set_config('request.jwt.claims', '', false);`);
   } else {
-    const claims = JSON.stringify({ sub: ids[who], email: `${who}@duke.edu` });
-    await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)`, [ids[who], claims]);
+    const claims = JSON.stringify({ sub: ids[who as Who], email: `${who}@duke.edu` });
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)`, [ids[who as Who], claims]);
     await db.exec("set role authenticated");
   }
   try {
@@ -184,9 +192,10 @@ describe("privacy and rides", () => {
     const mine = rows.find((r) => r.id === rideId);
     expect(mine).toBeDefined();
     expect(Object.keys(mine!).sort()).toEqual(
-      ["capacity", "destination", "direction", "first_names", "id", "leave_at", "member_count"],
+      ["capacity", "destination", "direction", "first_names", "id", "leave_at", "member_count", "verified"],
     );
     expect(mine!.first_names).toEqual(["alex", "sam"]);
+    expect(mine!.verified).toEqual([true, true]);
     expect(await as("anon", "select * from public.public_upcoming_rides('amtrak') where id = $1", [rideId])).toHaveLength(0);
     // Move the ride into the past: it disappears.
     const before = (await db.query<{ leave_at: string }>("select leave_at from public.rides where id = $1", [rideId])).rows[0].leave_at;
@@ -281,5 +290,96 @@ describe("privacy and rides", () => {
       [ids.jo],
     )).rows;
     expect(Number(n)).toBe(0);
+  });
+});
+
+describe("guest accounts", () => {
+  const newGuest = async (name: string) => {
+    const id = (await db.query<{ id: string }>("select gen_random_uuid() as id")).rows[0].id;
+    await db.query("insert into auth.users (id, email, email_confirmed_at, is_anonymous) values ($1, null, null, true)", [id]);
+    guests[name] = id;
+    return id;
+  };
+  const tripSql2 = tripSql.replace("'1 day 10 hours'", "'2 days 10 hours'").replace("'1 day 6 hours 5 minutes'", "'2 days 6 hours 5 minutes'").replace("'1 day 8 hours 5 minutes'", "'2 days 8 hours 5 minutes'");
+  let rideId: string;
+
+  it("a guest (no email) can sign up, set up a profile, post a ride, and edit it", async () => {
+    const id = await newGuest("g1");
+    await as("guest:g1", "insert into public.profiles (id, first_name) values (auth.uid(), 'Gus')");
+    await as("guest:g1", "insert into public.contact_methods (user_id, kind, value, shared) values (auth.uid(), 'phone', '555-gus', true)");
+    const trip = (await as<{ id: string }>("guest:g1", tripSql2))[0].id;
+    rideId = (await as<{ id: string }>("guest:g1", "select public.create_ride($1) as id", [trip]))[0].id;
+    await as("guest:g1", "select public.update_ride($1, p_capacity => 6::smallint)", [rideId]);
+    const [p] = await as<{ verified: boolean }>("guest:g1", "select verified from public.profiles where id = $1", [id]);
+    expect(p.verified).toBe(false);
+  });
+
+  it("a guest can't mark themselves verified or touch other people's data", async () => {
+    await as("guest:g1", "update public.profiles set verified = true, contacts_verified_only = true where id = auth.uid()");
+    const [p] = await as<{ verified: boolean; contacts_verified_only: boolean }>(
+      "guest:g1", "select verified, contacts_verified_only from public.profiles where id = auth.uid()",
+    );
+    expect(p).toEqual({ verified: false, contacts_verified_only: false });
+    await as("guest:g1", "update public.profiles set first_name = 'hacked' where id = $1", [ids.sam]);
+    expect((await as<{ first_name: string }>("sam", "select first_name from public.profiles where id = auth.uid()"))[0].first_name).toBe("sam");
+    expect(await as("guest:g1", "select * from public.trips where user_id = $1", [ids.sam])).toHaveLength(0);
+    await expect(as("guest:g1", "insert into public.profiles (id, first_name) values ($1, 'x')", [(ids as Record<string, string>).d])).rejects.toThrow(/row-level security/);
+  });
+
+  it("a guest can only give a Duke email when verifying", async () => {
+    await expect(db.query("update auth.users set email_change = 'gus@gmail.com' where id = $1", [guests.g1])).rejects.toThrow(/only for @duke.edu/);
+    await db.query("update auth.users set email_change = 'gus@duke.edu' where id = $1", [guests.g1]);
+  });
+
+  it("verifying upgrades the same account: badge on, Duke email shared, rides kept", async () => {
+    await db.query(
+      "update auth.users set email = email_change, email_change = '', email_confirmed_at = now(), is_anonymous = false where id = $1",
+      [guests.g1],
+    );
+    const [p] = (await db.query<{ verified: boolean }>("select verified from public.profiles where id = $1", [guests.g1])).rows;
+    expect(p.verified).toBe(true);
+    const contacts = (await db.query<{ kind: string; value: string }>(
+      "select kind, value from public.contact_methods where user_id = $1 order by kind", [guests.g1],
+    )).rows;
+    expect(contacts).toEqual([{ kind: "duke_email", value: "gus@duke.edu" }, { kind: "phone", value: "555-gus" }]);
+    expect((await db.query("select 1 from public.ride_members where ride_id = $1 and user_id = $2", [rideId, guests.g1])).rows).toHaveLength(1);
+  });
+
+  it("'verified students only' hides contact info from guests in the same ride", async () => {
+    // g1 is verified now; g2 is a guest who joins g1's ride.
+    await as("sam", "update public.profiles set contacts_verified_only = false where id = auth.uid()");
+    await newGuest("g2");
+    await as("guest:g2", "insert into public.profiles (id, first_name) values (auth.uid(), 'Gwen')");
+    const trip = (await as<{ id: string }>("guest:g2", tripSql2))[0].id;
+    await as("guest:g2", "select public.join_ride($1, $2)", [rideId, trip]);
+    expect(await as("guest:g2", "select kind from public.contact_methods where user_id = $1", [guests.g1])).toHaveLength(2);
+
+    // g1 (verified) turns the toggle on: the guest loses access, a verified member keeps it.
+    await db.query("update public.profiles set contacts_verified_only = true where id = $1", [guests.g1]);
+    expect(await as("guest:g2", "select kind from public.contact_methods where user_id = $1", [guests.g1])).toHaveLength(0);
+    const samTrip = (await as<{ id: string }>("sam", tripSql2))[0].id;
+    await as("sam", "select public.join_ride($1, $2)", [rideId, samTrip]);
+    expect(await as("sam", "select kind from public.contact_methods where user_id = $1", [guests.g1])).toHaveLength(2);
+    // Strangers still see nothing.
+    expect(await as("alex", "select kind from public.contact_methods where user_id = $1", [guests.g1])).toHaveLength(0);
+  });
+
+  it("rate-limits guests more tightly than verified users", async () => {
+    await newGuest("g3");
+    await as("guest:g3", "insert into public.profiles (id, first_name) values (auth.uid(), 'Gil')");
+    for (let i = 0; i < 3; i++) {
+      await as("guest:g3", "insert into public.reports (reporter_id, ride_id, reason) values (auth.uid(), $1, 'test')", [rideId]);
+    }
+    await expect(
+      as("guest:g3", "insert into public.reports (reporter_id, ride_id, reason) values (auth.uid(), $1, 'test')", [rideId]),
+    ).rejects.toThrow(/Verify your Duke email/);
+    // A verified user gets more.
+    for (let i = 0; i < 4; i++) {
+      await as("alex", "insert into public.reports (reporter_id, ride_id, reason) values (auth.uid(), $1, 'test')", [rideId]);
+    }
+  });
+
+  it("guests can't read the rate-limit log", async () => {
+    await expect(as("guest:g3", "select * from public.rate_events")).rejects.toThrow(/permission denied/);
   });
 });

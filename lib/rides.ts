@@ -8,16 +8,18 @@ import type { MemberWindow } from "./matching";
 import type { Profile, Ride, RideMember } from "./types";
 import { displayName } from "./types";
 
+export type RideProfile = Pick<Profile, "first_name" | "class_year" | "verified" | "contacts_verified_only">;
+
 export interface RideWithMembers extends Ride {
-  members: (RideMember & { profile: Pick<Profile, "first_name" | "class_year"> | null })[];
+  members: (RideMember & { profile: RideProfile | null })[];
 }
 
 const RIDE_SELECT =
   "id, creator_id, destination, direction, leave_at, capacity, status, created_at, " +
-  "ride_members(ride_id, user_id, trip_id, earliest_leave, latest_leave, departure_at, joined_at, profiles(first_name, class_year))";
+  "ride_members(ride_id, user_id, trip_id, earliest_leave, latest_leave, departure_at, joined_at, profiles(first_name, class_year, verified, contacts_verified_only))";
 
 type RawRide = Ride & {
-  ride_members: (RideMember & { profiles: Pick<Profile, "first_name" | "class_year"> | null })[];
+  ride_members: (RideMember & { profiles: RideProfile | null })[];
 };
 
 function normalize(r: RawRide): RideWithMembers {

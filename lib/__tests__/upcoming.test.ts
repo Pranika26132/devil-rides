@@ -47,3 +47,19 @@ describe("upcoming rides", () => {
     expect(riderNames(ride("x", now.toISOString(), "rdu", [], 3))).toBe("3 going");
   });
 });
+
+describe("riderBadges", () => {
+  const base = { count: 0, firstNames: [] as string[], verified: [] as boolean[] };
+  it("pairs names with verified flags, capping the list", async () => {
+    const { riderBadges } = await import("../upcoming");
+    expect(riderBadges({ ...base, count: 2, firstNames: ["Alex", "Sam"], verified: [true, false] })).toEqual({
+      riders: [{ name: "Alex", verified: true }, { name: "Sam", verified: false }],
+      more: 0,
+    });
+    const four = riderBadges({ ...base, count: 4, firstNames: ["A", "B", "C", "D"], verified: [true, true, false, false] });
+    expect(four?.riders.map((r) => r.name)).toEqual(["A", "B"]);
+    expect(four?.more).toBe(2);
+    expect(riderBadges({ ...base, count: 3 })).toBeNull(); // names unknown
+    expect(riderBadges({ ...base, count: 1, firstNames: ["Jo"] })).toEqual({ riders: [{ name: "Jo", verified: false }], more: 0 });
+  });
+});

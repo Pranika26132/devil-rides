@@ -7,6 +7,8 @@ import FareEstimate from "@/components/FareEstimate";
 import Flash from "@/components/Flash";
 import PriceButtons from "@/components/PriceButtons";
 import ReportForm from "@/components/ReportForm";
+import { NameWithBadge } from "@/components/VerifiedBadge";
+import { instagramUrl } from "@/lib/contacts";
 import { requireProfile } from "@/lib/auth";
 import { getDestination } from "@/lib/destinations";
 import { groupWindow } from "@/lib/matching";
@@ -23,7 +25,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
   const { id } = await params;
   const sp = await searchParams;
   const back = `/rides/${id}`;
-  const { supabase, user } = await requireProfile(back);
+  const { supabase, user, profile: me } = await requireProfile(back);
 
   const ride = await loadRide(supabase, id);
   if (!ride) notFound();
@@ -70,6 +72,25 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
       <div className="space-y-5">
         {header}
         <Flash sp={sp} />
+        <section className="space-y-2 border-t border-line pt-4">
+          <h2 className="font-medium">Who&apos;s going</h2>
+          <ul className="space-y-2">
+            {ride.members.map((m) => (
+              <li key={m.user_id}>
+                <NameWithBadge name={m.profile?.first_name ?? "Someone"} verified={!!m.profile?.verified} />
+              </li>
+            ))}
+          </ul>
+          {!me.verified && (
+            <p className="text-sm text-muted">
+              Contact info appears once you join.{" "}
+              <Link href={`/verify?next=${encodeURIComponent(back)}`} className="text-navy underline">
+                Verify your Duke email
+              </Link>{" "}
+              so riders know you&apos;re a Duke student.
+            </p>
+          )}
+        </section>
         {dest && (
           <section className="border-t border-line pt-4">
             <FareEstimate destination={dest} people={count + 1} capacity={ride.capacity} direction={direction} />
@@ -108,7 +129,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
     .from("contact_methods")
     .select("user_id, kind, value, shared")
     .in("user_id", ride.members.map((m) => m.user_id))
-    .in("kind", ["phone", "duke_email"])
+    .in("kind", ["phone", "duke_email", "instagram"])
     .returns<ContactMethod[]>();
   const contactFor = (uid: string, kind: string) =>
     (contacts ?? []).find((c) => c.user_id === uid && c.kind === kind && (uid !== user.id || c.shared))?.value;
@@ -135,12 +156,17 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
           {ride.members.map((m) => {
             const phone = contactFor(m.user_id, "phone");
             const email = contactFor(m.user_id, "duke_email");
+            const instagram = contactFor(m.user_id, "instagram");
             const mine = m.user_id === user.id;
+            const hidden = !mine && !me.verified && !!m.profile?.contacts_verified_only;
             return (
               <li key={m.user_id} className="py-3 first:pt-0 last:pb-0">
                 <p className="font-medium">
-                  {m.profile?.first_name ?? "Someone"}
-                  {mine && <span className="font-normal text-muted"> (you)</span>}
+                  <NameWithBadge
+                    name={m.profile?.first_name ?? "Someone"}
+                    verified={!!m.profile?.verified}
+                    suffix={mine && <span className="font-normal text-muted"> (you)</span>}
+                  />
                 </p>
                 <div className="flex flex-wrap gap-x-4 text-[15px]">
                   {phone && (
@@ -153,7 +179,20 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
                       {email}
                     </a>
                   )}
-                  {mine && !phone && (
+                  {instagram && (
+                    <a href={instagramUrl(instagram)} target="_blank" rel="noopener noreferrer" className={CONTACT}>
+                      Instagram {instagram}
+                    </a>
+                  )}
+                  {hidden && (
+                    <span className="text-muted">
+                      Shares contact info with verified Duke students only.{" "}
+                      <Link href={`/verify?next=${encodeURIComponent(back)}`} className="text-navy underline">
+                        Verify to see it
+                      </Link>
+                    </span>
+                  )}
+                  {mine && !phone && !instagram && (
                     <Link href={`/profile?next=${encodeURIComponent(back)}`} className="text-navy underline">
                       Add your phone so they can text you
                     </Link>

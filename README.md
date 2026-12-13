@@ -20,6 +20,7 @@ Devil Rides doesn't book rides or handle payments. It only matches people.
 | `lib/deeplinks.ts` | "Check Uber/Lyft price" links. |
 | `supabase/migrations/` | Database tables, RLS policies, @duke.edu check, ride functions. |
 | `supabase/email-templates/sign-in.html` | The sign-in email (one button, no code). |
+| `supabase/email-templates/verify-email.html` | The "verify your Duke email" email for guests (Change Email Address template). |
 | `scripts/seed.ts` | Fake rides for local testing. |
 | `app/` | Pages: `/`, `/login`, `/profile`, `/trip/new`, `/rides`, `/rides/[id]`, `/my`, `/stats`. |
 
@@ -49,6 +50,7 @@ npm install
 This creates the tables, the Row Level Security rules (contact info is only visible to people in the same ride), and the database check that blocks non-@duke.edu accounts.
 
 3. Do the same, in order, with `supabase/migrations/20261212010000_test_emails.sql` (the optional test-account list, see step 6). If you ran an older `login_requests` migration, also run `supabase/migrations/20261212040000_drop_login_requests.sql` to remove it.
+4. Then `supabase/migrations/20261212030000_public_upcoming_rides.sql` and `supabase/migrations/20261213000000_guest_accounts.sql` (guest accounts, the verified badge, "verified students only" contact sharing, and rate limits).
 
 ### 4. Get your keys and fill in `.env.local`
 
@@ -91,13 +93,37 @@ How sign-in works (and why):
 
 Domains cost money, so it's your call. You can also raise the per-hour limit under **Authentication → Rate Limits** once SMTP is set up.
 
+### 5b. Guest accounts and the verified badge
+
+People can join and post without an email: the first time they do, their browser silently gets a **guest account** (Supabase anonymous sign-in). They still set a first name and a phone or Instagram. Guests show as **Not verified**; anyone who confirms an @duke.edu email shows **Verified Duke student ✓**. Verifying upgrades the same account, so rides and profile stay.
+
+In Supabase:
+
+1. **Authentication → Sign In / Providers → "Allow anonymous sign-ins":** turn it **on**, save.
+2. **Authentication → Sign In / Providers → Email:** keep **Confirm email** on, and keep **Secure email change** on (guests have no old address, so only the Duke inbox gets a link).
+3. **Authentication → Emails → Templates → Change Email Address:**
+   - Subject: `Verify your Duke email for Devil Rides`
+   - Body: paste `supabase/email-templates/verify-email.html`. (Its link uses `{{ .SiteURL }}`, so the Site URL in **URL Configuration** must be your live site.)
+4. **Authentication → Rate Limits → "Rate limit for anonymous users"** (per hour, per IP): `30` is fine; lower it if you see spam. Guest accounts are created in the visitor's browser, so this limit applies per visitor, not to Vercel.
+5. Leave CAPTCHA (Attack Protection) **off**: it would also block anonymous sign-ins without a token.
+
+Abuse protection: the database limits each account per rolling hour/day. Guests: 3/8 rides posted, 6/15 joins, 3/5 reports. Verified: 5/20, 15/40, 10/20 (in `20261213000000_guest_accounts.sql`, `hit_rate_limit`). The Report button is on every ride page.
+
+Optional clean-up of guests who never set up a profile (SQL Editor, any time):
+
+```sql
+delete from auth.users u
+where u.is_anonymous and u.created_at < now() - interval '30 days'
+  and not exists (select 1 from public.profiles p where p.id = u.id);
+```
+
 ### 6. Run it locally
 
 ```bash
 npm run dev
 ```
 
-Open http://localhost:3000 and add a trip. Anyone can browse rides; you only sign in with your @duke.edu email (and set up a short profile) when you join or post a ride.
+Open http://localhost:3000 and add a trip. Anyone can browse rides. Joining or posting makes a guest account and asks for a first name and a phone or Instagram; verifying a Duke email is optional (it adds the ✓ badge).
 
 **Testing with a non-Duke email (local only).** To sign in with a test address like a Gmail you own:
 
@@ -183,8 +209,9 @@ Thresholds live in `lib/constants.ts` and `lib/destinations.ts`. The rate limits
 
 ## Privacy and security
 
-- Duke-only sign-up is enforced in three places: the sign-in form, the server action, and a database trigger on `auth.users`.
-- Contact info (Duke email and optional phone) lives in its own table, and an RLS policy only returns a row if the viewer shares a ride with its owner.
+- Any email on an account must be @duke.edu, enforced in the form, the server action, and a database trigger on `auth.users` (which also checks a guest's pending email change). Guests have no email.
+- `profiles.verified` is computed by the database from `auth.users`; users can't set it.
+- Contact info (Duke email, phone, Instagram) lives in its own table, and an RLS policy only returns a row if the viewer shares a ride with its owner, and, if the owner chose "Only share my contact info with verified Duke students", only if the viewer is verified.
 - Rides and joins go through Postgres functions, so capacity checks are atomic and users can't write to ride tables directly.
 - Deleting your account (Profile page) removes your profile, contact info, trips, and ride memberships.
 

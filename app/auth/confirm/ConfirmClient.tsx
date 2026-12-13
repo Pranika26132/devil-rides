@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import SendLink from "@/components/SendLink";
 import { parsePending, readPendingRaw, writePendingRaw } from "@/lib/login";
@@ -30,8 +31,9 @@ export default function ConfirmClient({
 
   const signIn = () =>
     start(async () => {
-      const mine = waiting();
-      const destination = destinationFor(mine);
+      const verifying = type === "email_change";
+      const mine = verifying ? null : waiting();
+      const destination = verifying ? (next ?? "/verify") : destinationFor(mine);
       const r = await confirmSignIn(tokenHash, type);
       if (!r.ok) {
         setFailed({ error: r.error, email: mine?.email ?? "", destination });
@@ -41,6 +43,30 @@ export default function ConfirmClient({
       if (mine) writePendingRaw(JSON.stringify({ ...mine, signedIn: true }));
       window.location.replace(destination);
     });
+
+  // A guest verifying their Duke email (same account, now verified).
+  if (type === "email_change") {
+    if (!tokenHash || failed) {
+      return (
+        <div className="space-y-4">
+          <h1 className="title">Verify your Duke email</h1>
+          <p className="error">{failed?.error ?? "This verification link is incomplete."} Send yourself a new one.</p>
+          <Link href="/verify" className="btn-primary w-full">
+            Send a new link
+          </Link>
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-4">
+        <h1 className="title">Verify your Duke email</h1>
+        <p className="text-muted">Tap the button to finish. You keep your rides and profile, and get the ✓ badge.</p>
+        <button className="btn-primary w-full" disabled={busy} onClick={signIn}>
+          {busy ? "Verifying…" : "Verify"}
+        </button>
+      </div>
+    );
+  }
 
   if (!tokenHash || failed) {
     return (

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { RideTime, RouteLabel, StatusText } from "@/components/ride-bits";
 import ConfirmButton from "@/components/ConfirmButton";
 import Flash from "@/components/Flash";
+import { NameWithBadge } from "@/components/VerifiedBadge";
 import { getSessionUser } from "@/lib/auth";
 import { getDestination, type Destination, type Direction } from "@/lib/destinations";
 import {
@@ -120,7 +121,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
 
       {user && intentRide && !myRide && (
         <div className="notice space-y-3">
-          <p className="font-medium">You&apos;re signed in. Join the {formatTime(intentRide.ride.leaveAt)} ride?</p>
+          <p className="font-medium">You&apos;re all set. Join the {formatTime(intentRide.ride.leaveAt)} ride?</p>
           <JoinButton r={intentRide} tripQuery={tripQuery} back={back} inOtherRide={false} me={me} dest={dest} direction={direction} primary />
         </div>
       )}
@@ -132,47 +133,61 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
         </Link>
       )}
 
-      <section aria-labelledby="results">
-        <h2 id="results" className="mb-3 text-sm text-muted">
-          {ranked.length === 0 ? "No rides yet" : `${ranked.length} ${ranked.length === 1 ? "ride" : "rides"}, best match first`}
-        </h2>
-        {ranked.length === 0 ? (
-          <p className="card text-[15px] text-muted">Nobody has posted a ride around your time yet. Post yours below and others will find it.</p>
-        ) : (
-          <ul className="space-y-3">
-            {ranked.map((r) => {
-              const ride = r.ride;
-              const count = ride.members.length;
-              const full = count >= ride.capacity;
-              const status = rideStatus(r.tier, r.minutesOff, direction);
-              return (
-                <li key={ride.id} className={`card flex items-center gap-4 p-5 ${r.tier === "fits" && !full ? "border-navy/40" : ""}`}>
-                  <div className="min-w-0 flex-1">
-                    <RideTime date={ride.leaveAt} className="block text-3xl font-semibold tracking-[-0.01em]" />
-                    <p className="mt-1 text-[15px]">
-                      {full ? <span className="text-muted">Full</span> : <StatusText tone={status.tone}>{status.label}</StatusText>}
-                    </p>
-                    <p className="text-sm text-muted">
-                      {groupSizeLabel(count)}
-                      {!full && <> · ≈${splitFare(dest.fare.maxTotal, count + 1)} each</>}
-                    </p>
-                    {r.tier === "close" && <p className="text-sm text-muted">{r.label}</p>}
-                  </div>
-                  {!full && (
-                    <div className="w-24 shrink-0">
-                      <JoinButton r={r} tripQuery={tripQuery} back={back} inOtherRide={!!myRide} me={me} dest={dest} direction={direction} />
+      {/* Signed-out visitors with nothing to browse just see "Post my ride". */}
+      {(user || ranked.length > 0) && (
+        <section aria-labelledby="results">
+          <h2 id="results" className="mb-3 text-sm text-muted">
+            {ranked.length === 0 ? "No rides yet" : `${ranked.length} ${ranked.length === 1 ? "ride" : "rides"}, best match first`}
+          </h2>
+          {ranked.length === 0 ? (
+            <p className="card text-[15px] text-muted">Nobody has posted a ride around your time yet. Post yours below and others will find it.</p>
+          ) : (
+            <ul className="space-y-3">
+              {ranked.map((r) => {
+                const ride = r.ride;
+                const count = ride.members.length;
+                const full = count >= ride.capacity;
+                const status = rideStatus(r.tier, r.minutesOff, direction);
+                return (
+                  <li key={ride.id} className={`card flex items-center gap-4 p-5 ${r.tier === "fits" && !full ? "border-navy/40" : ""}`}>
+                    <div className="min-w-0 flex-1">
+                      <RideTime date={ride.leaveAt} className="block text-3xl font-semibold tracking-[-0.01em]" />
+                      <p className="mt-1 text-[15px]">
+                        {full ? <span className="text-muted">Full</span> : <StatusText tone={status.tone}>{status.label}</StatusText>}
+                      </p>
+                      <p className="text-sm text-muted">
+                        {groupSizeLabel(count)}
+                        {!full && <> · ≈${splitFare(dest.fare.maxTotal, count + 1)} each</>}
+                      </p>
+                      {r.tier === "close" && <p className="text-sm text-muted">{r.label}</p>}
+                      {ride.members.some((m) => m.profile) && (
+                        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px]">
+                          {ride.members.map((m) => (
+                            <li key={m.user_id}>
+                              <NameWithBadge name={m.profile?.first_name ?? "Someone"} verified={!!m.profile?.verified} />
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                    {!full && (
+                      <div className="w-24 shrink-0">
+                        <JoinButton r={r} tripQuery={tripQuery} back={back} inOtherRide={!!myRide} me={me} dest={dest} direction={direction} />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       {!myRide && !intentRide && <PostRide tripQuery={tripQuery} back={back} empty={ranked.length === 0} />}
 
-      {!user && <p className="text-center text-sm text-muted">You&apos;ll confirm your Duke email when you join or post.</p>}
+      {!user && (
+        <p className="text-center text-sm text-muted">No sign-up needed. You&apos;ll just add your first name and a way to reach you.</p>
+      )}
     </div>
   );
 }

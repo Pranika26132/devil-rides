@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { requireUser, safeNext } from "@/lib/auth";
+import { normalizeInstagram } from "@/lib/contacts";
+import { isAllowedEmail } from "@/lib/duke";
 import { friendlyDbError } from "@/lib/rides";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -22,16 +24,35 @@ export async function saveProfile(_prev: ProfileState, formData: FormData): Prom
     const digits = phone.replace(/\D/g, "");
     if (digits.length < 10 || digits.length > 15) return { error: "That phone number doesn't look right." };
   }
+  const igRaw = String(formData.get("instagram") ?? "").trim();
+  const instagram = igRaw ? normalizeInstagram(igRaw) : null;
+  if (igRaw && !instagram) return { error: "That Instagram handle doesn't look right." };
 
-  const { error: profileError } = await supabase.from("profiles").upsert({ id: user.id, first_name: firstName });
+  // The database decides who's verified (and ignores the toggle for guests).
+  const { data: current } = await supabase.from("profiles").select("verified").eq("id", user.id).maybeSingle<{ verified: boolean }>();
+  const hasDukeEmail = !user.isAnonymous && isAllowedEmail(user.email);
+  const verified = !!current?.verified || hasDukeEmail;
+  if (!verified && !phone && !instagram) {
+    return { error: "Add a phone number or Instagram so your ride group can reach you." };
+  }
+
+  const { error: profileError } = await supabase.from("profiles").upsert({
+    id: user.id,
+    first_name: firstName,
+    contacts_verified_only: verified && formData.get("contacts_verified_only") === "on",
+  });
   if (profileError) return { error: friendlyDbError(profileError.message) };
 
-  // Duke email is always shared with your ride group; phone too if you add it.
-  const rows = [{ user_id: user.id, kind: "duke_email", value: user.email.toLowerCase(), shared: true }];
+  // Your Duke email (once verified) is always shared with your ride group; phone and Instagram if you add them.
+  const rows: { user_id: string; kind: string; value: string; shared: boolean }[] = [];
+  if (hasDukeEmail) rows.push({ user_id: user.id, kind: "duke_email", value: user.email.toLowerCase(), shared: true });
   if (phone) rows.push({ user_id: user.id, kind: "phone", value: phone, shared: true });
-  const { error } = await supabase.from("contact_methods").upsert(rows);
-  if (error) return { error: friendlyDbError(error.message) };
-  const remove = phone ? ["instagram", "other"] : ["phone", "instagram", "other"];
+  if (instagram) rows.push({ user_id: user.id, kind: "instagram", value: instagram, shared: true });
+  if (rows.length) {
+    const { error } = await supabase.from("contact_methods").upsert(rows);
+    if (error) return { error: friendlyDbError(error.message) };
+  }
+  const remove = ["other", ...(phone ? [] : ["phone"]), ...(instagram ? [] : ["instagram"])];
   await supabase.from("contact_methods").delete().eq("user_id", user.id).in("kind", remove);
 
   const next = String(formData.get("next") ?? "");

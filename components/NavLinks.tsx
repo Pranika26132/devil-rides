@@ -11,7 +11,7 @@ const TABS = [
 ];
 
 /** Top nav. On phones the tabs drop to their own row under the wordmark. */
-export default function NavBar({ signedIn }: { signedIn: boolean }) {
+export default function NavBar({ signedIn, guest = false }: { signedIn: boolean; guest?: boolean }) {
   const path = usePathname();
   const tabs = (
     <ul className="flex h-full gap-6">
@@ -43,7 +43,11 @@ export default function NavBar({ signedIn }: { signedIn: boolean }) {
           {tabs}
         </nav>
         <div className="ml-auto">
-          {signedIn ? (
+          {guest ? (
+            <Link href="/verify" className="text-[15px] font-semibold text-navy underline underline-offset-4 hover:text-navy-hover">
+              Verify email
+            </Link>
+          ) : signedIn ? (
             <form action={signOut}>
               <button className="text-[15px] text-navy underline underline-offset-4 hover:text-navy-hover">Log Out</button>
             </form>

@@ -25,8 +25,8 @@ function intentUrl(tripQuery: string, intent: string, rideId?: string) {
 export async function joinRide(fd: FormData) {
   const tripQuery = str(fd, "trip");
   const rideId = str(fd, "ride_id");
-  // Signing in happens here, at the moment of booking.
-  const { supabase, user } = await requireProfile(intentUrl(tripQuery, "join", rideId));
+  // No account yet? A guest account is made right here, at the moment of booking.
+  const { supabase, user } = await requireProfile(intentUrl(tripQuery, "join", rideId), { guest: true });
 
   let tripId = str(fd, "trip_id");
   if (!tripId) {
@@ -47,7 +47,7 @@ export async function joinRide(fd: FormData) {
 export async function postRide(fd: FormData) {
   const tripQuery = str(fd, "trip");
   // No car size to pick: rides take up to 6 and the group books an XL if it gets past 4.
-  const { supabase, user } = await requireProfile(intentUrl(tripQuery, "post"));
+  const { supabase, user } = await requireProfile(intentUrl(tripQuery, "post"), { guest: true });
   const t = await ensureTrip(supabase, user.id, tripQuery);
   if (!t.ok) redirect(back(fd, "/trip/new", { error: t.error }));
   const { data, error } = await supabase.rpc("create_ride", { p_trip_id: t.tripId, p_capacity: CAPACITY_XL });

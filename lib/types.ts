@@ -8,6 +8,10 @@ export interface Profile {
   id: string;
   first_name: string;
   class_year: number | null;
+  /** Confirmed @duke.edu email. Set by the database, never by the user. */
+  verified: boolean;
+  /** Only share contact info with verified Duke students. */
+  contacts_verified_only: boolean;
 }
 
 export interface ContactMethod {

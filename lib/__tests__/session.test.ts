@@ -14,10 +14,20 @@ describe("staying signed in", () => {
 });
 
 describe("profile setup is one-time", () => {
-  it("is complete once there's a first name", () => {
-    expect(isProfileComplete({ first_name: "Alex" })).toBe(true);
-    expect(isProfileComplete({ first_name: "  " })).toBe(false);
-    expect(isProfileComplete(null)).toBe(false);
-    expect(isProfileComplete(undefined)).toBe(false);
+  it("is complete once there's a first name and at least one contact method", () => {
+    expect(isProfileComplete({ first_name: "Alex" }, 1)).toBe(true);
+    expect(isProfileComplete({ first_name: "Alex" }, 0)).toBe(false);
+    expect(isProfileComplete({ first_name: "  " }, 2)).toBe(false);
+    expect(isProfileComplete(null, 1)).toBe(false);
+    expect(isProfileComplete(undefined, 0)).toBe(false);
+  });
+});
+
+describe("instagram handles", () => {
+  it("normalizes handles and profile links", async () => {
+    const { normalizeInstagram } = await import("../contacts");
+    expect(normalizeInstagram("@Blue.Devil")).toBe("@blue.devil");
+    expect(normalizeInstagram("https://www.instagram.com/blue_devil/?hl=en")).toBe("@blue_devil");
+    expect(normalizeInstagram("not a handle!")).toBeNull();
   });
 });
