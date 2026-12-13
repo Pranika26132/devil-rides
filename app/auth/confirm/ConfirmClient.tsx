@@ -16,7 +16,18 @@ const subscribe = (cb: () => void) => {
  *    and tell the waiting tab.
  *  - Another device: approve the sign-in on the waiting device, or sign in here instead.
  */
-export default function ConfirmClient({ id, tokenHash, type }: { id?: string; tokenHash: string; type: string }) {
+export default function ConfirmClient({
+  id,
+  tokenHash,
+  type,
+  next,
+}: {
+  id?: string;
+  tokenHash: string;
+  type: string;
+  /** Where to go after signing in, if the link says (otherwise: where you started, or /my). */
+  next?: string;
+}) {
   const raw = useSyncExternalStore(subscribe, readPendingRaw, () => undefined);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
@@ -63,14 +74,27 @@ export default function ConfirmClient({ id, tokenHash, type }: { id?: string; to
   }
 
   if (sameBrowser || !id) {
+    // Back to where you were: the page you started signing in from (saved in
+    // this browser), else the link's ?next=, else My Rides.
+    const destination = mine?.next ?? next ?? "/my";
     return (
       <div className="space-y-4">
-        <h1 className="title">Finish signing in</h1>
-        <p className="text-muted">Tap below to sign in to Devil Rides.</p>
-        {error && <p className="error">{error}</p>}
-        <button className="btn-primary w-full" disabled={pending} onClick={() => signInHere(mine?.next ?? "/my")}>
-          {pending ? "Signing in…" : "Sign me in"}
-        </button>
+        <h1 className="title">Sign in to Devil Rides</h1>
+        {error ? (
+          <>
+            <p className="error">{error}</p>
+            <a href={`/login?next=${encodeURIComponent(destination)}`} className="btn-primary w-full">
+              Send a new link
+            </a>
+          </>
+        ) : (
+          <>
+            <p className="text-muted">Tap the button to finish signing in.</p>
+            <button className="btn-primary w-full" disabled={pending} onClick={() => signInHere(destination)}>
+              {pending ? "Signing in…" : "Sign in"}
+            </button>
+          </>
+        )}
       </div>
     );
   }
