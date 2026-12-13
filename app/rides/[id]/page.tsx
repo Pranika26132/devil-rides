@@ -9,13 +9,14 @@ import PriceButtons from "@/components/PriceButtons";
 import ReportForm from "@/components/ReportForm";
 import { NameWithBadge } from "@/components/VerifiedBadge";
 import { instagramUrl } from "@/lib/contacts";
-import { requireProfile } from "@/lib/auth";
+import { getSessionUser, requireProfile } from "@/lib/auth";
 import { getDestination } from "@/lib/destinations";
 import { groupWindow } from "@/lib/matching";
-import { groupSizeLabel, loadRide, memberWindows, nextJoinNeedsXl } from "@/lib/rides";
-import { formatDate, isPastEasternDate } from "@/lib/time";
+import { groupSizeLabel, loadRide, memberWindows, nextJoinNeedsXl, type RideWithMembers } from "@/lib/rides";
+import { easternDateKey, easternTimeKey, formatDate, isPastEasternDate } from "@/lib/time";
+import { loadPublicRide, riderBadges, type UpcomingRide } from "@/lib/upcoming";
 import { type ContactMethod, type Trip } from "@/lib/types";
-import { joinRide, leaveRide } from "../actions";
+import { joinRide, leaveRide, updateRideTime } from "../actions";
 
 export const metadata: Metadata = { title: "Ride" };
 
@@ -25,23 +26,33 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
   const { id } = await params;
   const sp = await searchParams;
   const back = `/rides/${id}`;
-  const { supabase, user, profile: me } = await requireProfile(back);
+  // Anyone can open a ride (shared links, the homepage list). Joining makes a
+  // guest account if needed; contact info is only ever shown to members.
+  const { supabase, user } = await getSessionUser();
 
-  const ride = await loadRide(supabase, id);
-  if (!ride) notFound();
+  let ride: RideWithMembers | null = null;
+  let publicRide: UpcomingRide | null = null;
+  if (user) ride = await loadRide(supabase, id);
+  else publicRide = await loadPublicRide(supabase, id);
+  if (!ride && !publicRide) notFound();
 
-  const dest = getDestination(ride.destination);
-  const direction = ride.direction;
-  const leaveAt = new Date(ride.leave_at);
-  const isMember = ride.members.some((m) => m.user_id === user.id);
+  const destinationId = ride?.destination ?? publicRide!.dest.id;
+  const dest = getDestination(destinationId);
+  const direction = ride?.direction ?? publicRide!.direction;
+  const leaveAt = new Date(ride?.leave_at ?? publicRide!.leaveAt);
+  const capacity = ride?.capacity ?? publicRide!.capacity;
+  const isMember = !!user && !!ride?.members.some((m) => m.user_id === user.id);
   const expired = isPastEasternDate(leaveAt);
-  const count = ride.members.length;
-  const full = count >= ride.capacity;
+  const count = ride?.members.length ?? publicRide!.count;
+  const full = count >= capacity;
+  const people = ride
+    ? ride.members.map((m) => ({ key: m.user_id, name: m.profile?.first_name ?? "Someone", verified: !!m.profile?.verified }))
+    : (riderBadges(publicRide!, 99)?.riders ?? []).map((r, i) => ({ key: String(i), ...r }));
 
   const header = (
     <header>
       <p className="text-sm text-muted">
-        {dest ? <RouteLabel destination={dest} direction={direction} /> : ride.destination} · {formatDate(leaveAt)}
+        {dest ? <RouteLabel destination={dest} direction={direction} /> : destinationId} · {formatDate(leaveAt)}
         {expired && " · Past"}
       </p>
       <h1 className="title mt-1">
@@ -56,73 +67,123 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
   );
 
   // ── Not in this ride: summary + join ───────────────────────────────────────
-  if (!isMember) {
-    const span = 24 * 3600_000;
-    const { data: myTrips } = await supabase
-      .from("trips")
-      .select("*")
-      .eq("destination", ride.destination)
-      .eq("direction", direction)
-      .gt("departure_at", direction === "from" ? new Date(leaveAt.getTime() - span).toISOString() : ride.leave_at)
-      .lte("departure_at", direction === "from" ? ride.leave_at : new Date(leaveAt.getTime() + span).toISOString())
-      .order("departure_at")
-      .returns<Trip[]>();
-    const trip = myTrips?.[0];
+  if (!isMember || !ride) {
+    const { data: me } = user
+      ? await supabase.from("profiles").select("verified").eq("id", user.id).maybeSingle<{ verified: boolean }>()
+      : { data: null };
+    // A saved trip of theirs that this ride could serve: join with it in one tap.
+    let trip: Trip | undefined;
+    let tripRideId: string | null = null;
+    if (user) {
+      const span = 24 * 3600_000;
+      const { data: myTrips } = await supabase
+        .from("trips")
+        .select("*")
+        .eq("user_id", user.id)
+        .eq("destination", destinationId)
+        .eq("direction", direction)
+        .gt("departure_at", direction === "from" ? new Date(leaveAt.getTime() - span).toISOString() : leaveAt.toISOString())
+        .lte("departure_at", direction === "from" ? leaveAt.toISOString() : new Date(leaveAt.getTime() + span).toISOString())
+        .order("departure_at")
+        .returns<Trip[]>();
+      trip = myTrips?.[0];
+      if (trip) {
+        const { data: m } = await supabase.from("ride_members").select("ride_id").eq("trip_id", trip.id).maybeSingle<{ ride_id: string }>();
+        tripRideId = m?.ride_id ?? null;
+      }
+    }
+    const xl = nextJoinNeedsXl(count)
+      ? `You'd be person #${count + 1}, so the group will need an XL (a bigger car that costs a bit more).`
+      : "";
+    const confirm = [xl, tripRideId ? "You'll leave the ride you're in now for this trip." : ""].filter(Boolean).join(" ");
+    const noun = dest?.departureNoun ?? "flight";
     return (
       <div className="space-y-5">
         {header}
         <Flash sp={sp} />
         <section className="space-y-2 border-t border-line pt-4">
           <h2 className="font-medium">Who&apos;s going</h2>
-          <ul className="space-y-2">
-            {ride.members.map((m) => (
-              <li key={m.user_id}>
-                <NameWithBadge name={m.profile?.first_name ?? "Someone"} verified={!!m.profile?.verified} />
-              </li>
-            ))}
-          </ul>
-          {!me.verified && (
-            <p className="text-sm text-muted">
-              Contact info appears once you join.{" "}
-              <Link href={`/verify?next=${encodeURIComponent(back)}`} className="text-navy underline">
-                Verify your Duke email
-              </Link>{" "}
-              so riders know you&apos;re a Duke student.
-            </p>
+          {people.length > 0 ? (
+            <ul className="space-y-2">
+              {people.map((p) => (
+                <li key={p.key}>
+                  <NameWithBadge name={p.name} verified={p.verified} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[15px] text-muted">{groupSizeLabel(count)}</p>
           )}
+          <p className="text-sm text-muted">
+            Contact info appears once you join.
+            {user && !me?.verified && (
+              <>
+                {" "}
+                <Link href={`/verify?next=${encodeURIComponent(back)}`} className="text-navy underline">
+                  Verify your Duke email
+                </Link>{" "}
+                so riders know you&apos;re a Duke student.
+              </>
+            )}
+          </p>
         </section>
         {dest && (
           <section className="border-t border-line pt-4">
-            <FareEstimate destination={dest} people={count + 1} capacity={ride.capacity} direction={direction} />
+            <FareEstimate destination={dest} people={count + 1} capacity={capacity} direction={direction} />
           </section>
         )}
-        {!full && !expired ? (
-          trip ? (
-            <form action={joinRide}>
-              <input type="hidden" name="ride_id" value={ride.id} />
-              <input type="hidden" name="trip_id" value={trip.id} />
-              <input type="hidden" name="back" value={back} />
-              <input type="hidden" name="leave_current" value="1" />
-              <ConfirmButton
-                className="btn-primary w-full text-lg"
-                message={nextJoinNeedsXl(count) ? `You'd be person #${count + 1}, so the group will need an XL (a bigger car that costs a bit more). Join anyway?` : undefined}
-                pendingText="Joining…"
-              >
-                Join this ride
-              </ConfirmButton>
-            </form>
-          ) : (
-            <Link href={direction === "from" ? "/trip/new?dir=from" : "/trip/new?dir=to"} className="btn-primary w-full">
-              Add your trip to join
-            </Link>
-          )
-        ) : (
+        {full || expired ? (
           <p className="notice">{expired ? "This ride has already left." : "This ride is full."}</p>
+        ) : trip ? (
+          <form action={joinRide}>
+            <input type="hidden" name="ride_id" value={id} />
+            <input type="hidden" name="trip_id" value={trip.id} />
+            <input type="hidden" name="back" value={back} />
+            {tripRideId && <input type="hidden" name="leave_current" value="1" />}
+            <ConfirmButton className="btn-primary w-full text-lg" message={confirm ? `${confirm} Join anyway?` : undefined} pendingText="Joining…">
+              Join this ride
+            </ConfirmButton>
+          </form>
+        ) : (
+          <form action={joinRide} className="space-y-3 border-t border-line pt-4">
+            <input type="hidden" name="ride_id" value={id} />
+            <input type="hidden" name="ride_dest" value={destinationId} />
+            <input type="hidden" name="ride_dir" value={direction} />
+            <input type="hidden" name="ride_leave_at" value={leaveAt.toISOString()} />
+            <input type="hidden" name="back" value={back} />
+            <p className="font-medium">
+              {direction === "from"
+                ? dest?.kind === "airport"
+                  ? "When do you land?"
+                  : `When does your ${noun} get in?`
+                : `When's your ${noun}?`}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="flight_date" className="label">
+                  Date
+                </label>
+                <input id="flight_date" name="flight_date" type="date" required defaultValue={easternDateKey(leaveAt)} className="field" />
+              </div>
+              <div>
+                <label htmlFor="flight_time" className="label">
+                  Time
+                </label>
+                <input id="flight_time" name="flight_time" type="time" required className="field" />
+              </div>
+            </div>
+            <ConfirmButton className="btn-primary w-full text-lg" message={xl ? `${xl} Join anyway?` : undefined} pendingText="Joining…">
+              Join this ride
+            </ConfirmButton>
+            {!user && <p className="text-center text-sm text-muted">No sign-up needed. You&apos;ll just add your first name and a way to reach you.</p>}
+          </form>
         )}
-        <ReportForm rideId={ride.id} back={back} label="Report this ride" />
+        {user && <ReportForm rideId={id} back={back} label="Report this ride" />}
       </div>
     );
   }
+
+  const me = await requireProfile(back).then((r) => r.profile);
 
   // ── Member view ────────────────────────────────────────────────────────────
   const { data: contacts } = await supabase
@@ -211,15 +272,36 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
         </section>
       )}
 
+      {ride.creator_id === user.id && !expired && (
+        <details className="border-t border-line pt-4 text-[15px]">
+          <summary className="inline-flex min-h-10 cursor-pointer items-center text-navy select-none hover:underline">Change the time</summary>
+          <form action={updateRideTime} className="mt-2 space-y-3">
+            <input type="hidden" name="ride_id" value={ride.id} />
+            <input type="hidden" name="back" value={back} />
+            <input type="hidden" name="date" value={easternDateKey(leaveAt)} />
+            <div>
+              <label htmlFor="ride_time" className="label">
+                Leaves at ({formatDate(leaveAt)})
+              </label>
+              <input id="ride_time" name="time" type="time" required defaultValue={easternTimeKey(leaveAt)} className="field" />
+            </div>
+            <ConfirmButton className="btn-secondary w-full text-navy" pendingText="Saving…">
+              Save new time
+            </ConfirmButton>
+          </form>
+        </details>
+      )}
+
       <form action={leaveRide}>
         <input type="hidden" name="ride_id" value={ride.id} />
         <input type="hidden" name="back" value={back} />
+        {count === 1 && <input type="hidden" name="last" value="1" />}
         <ConfirmButton
           className="btn-danger w-full"
-          message={count === 1 ? "Leave this ride? It will be removed since you're the only one in it." : "Leave this ride?"}
-          pendingText="Leaving…"
+          message={count === 1 ? "Delete this ride? You're the only one in it." : "Leave this ride? The others keep the ride."}
+          pendingText={count === 1 ? "Deleting…" : "Leaving…"}
         >
-          Leave ride
+          {count === 1 ? "Delete ride" : "Leave ride"}
         </ConfirmButton>
       </form>
 

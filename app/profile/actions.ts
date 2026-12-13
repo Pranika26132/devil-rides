@@ -1,6 +1,8 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { completeIntent } from "@/lib/intent";
 import { requireUser, safeNext } from "@/lib/auth";
 import { normalizeInstagram } from "@/lib/contacts";
 import { isAllowedEmail } from "@/lib/duke";
@@ -56,6 +58,14 @@ export async function saveProfile(_prev: ProfileState, formData: FormData): Prom
   await supabase.from("contact_methods").delete().eq("user_id", user.id).in("kind", remove);
 
   const next = String(formData.get("next") ?? "");
+  if (formData.get("setup") === "1") {
+    // They tapped Join or Post before setup: do it now instead of sending them back to tap again.
+    const done = await completeIntent(supabase, user.id, safeNext(next, ""));
+    if (done) {
+      revalidatePath("/my");
+      redirect(done);
+    }
+  }
   if (formData.get("setup") === "1" || next) redirect(safeNext(next, "/my"));
   return { saved: true };
 }

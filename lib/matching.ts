@@ -7,7 +7,7 @@
 //   "from" airport/station → Duke. You can't leave until you've landed and got
 //          your bags; you pick the latest you'd wait. Earlier rides are better.
 
-import { DEFAULT_FLEXIBILITY_MINUTES, DEFAULT_RETURN_WAIT_MINUTES, EARLY_TIER_MAX_MINUTES } from "./constants";
+import { DEFAULT_FLEXIBILITY_MINUTES, DEFAULT_RETURN_WAIT_MINUTES, EARLY_TIER_MAX_MINUTES, STRETCH_MAX_MINUTES } from "./constants";
 import type { Direction } from "./destinations";
 import { addMinutes, formatDuration, formatTime, minutesBetween } from "./time";
 
@@ -149,6 +149,7 @@ export function classify(
     if (leaveAt > latest) {
       // You'd have to wait longer than you wanted.
       const off = minutesBetween(latest, leaveAt);
+      if (off > STRETCH_MAX_MINUTES) return null;
       return { tier: off <= EARLY_TIER_MAX_MINUTES ? "early" : "stretch", minutesOff: off };
     }
     // Leaves before you said you'd be ready: only if it's still after you land.
@@ -159,6 +160,7 @@ export function classify(
 
   if (leaveAt < earliest) {
     const off = minutesBetween(leaveAt, earliest);
+    if (off > STRETCH_MAX_MINUTES) return null;
     return { tier: off <= EARLY_TIER_MAX_MINUTES ? "early" : "stretch", minutesOff: off };
   }
   // After the latest time: only show if they'd still arrive with enough spare time.

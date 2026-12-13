@@ -20,6 +20,11 @@ export interface UpcomingRide {
 
 export const HOME_LIMIT = 5;
 
+/** Where a ride on the public lists leads: its own page, where anyone can join it. */
+export function rideHref(id: string): string {
+  return `/rides/${id}`;
+}
+
 export const DEST_FILTERS = [
   { key: "all", label: "All" },
   { key: "rdu", label: "RDU", kind: "airport" },
@@ -102,6 +107,15 @@ function toRide(r: Row): UpcomingRide | null {
     firstNames: r.first_names ?? [],
     verified: r.verified ?? [],
   };
+}
+
+/** One upcoming open ride, as signed-out visitors may see it (null if gone, full list unavailable or past). */
+export async function loadPublicRide(supabase: SupabaseClient, id: string): Promise<UpcomingRide | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await supabase.rpc("public_upcoming_rides");
+  if (error) throw new Error(error.message);
+  const row = ((data ?? []) as Row[]).find((r) => r.id === id);
+  return row ? toRide(row) : null;
 }
 
 /**

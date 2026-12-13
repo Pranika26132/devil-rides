@@ -181,6 +181,26 @@ npm run lint
 
 The database tests use [PGlite](https://pglite.dev), so you don't need Docker.
 
+### End-to-end pass (real browser, real Supabase)
+
+```bash
+npx playwright install chromium   # once
+npm run build && npx next start -p 3101
+BASE=http://localhost:3101 npm run e2e
+```
+
+Two to four guest users (named `QATEST-…`) post, find, join, leave and re-join a
+ride on desktop and phone widths. The pass checks contact privacy, the ranked tiers,
+the verify banner and staying signed in. It fails on any page error or 5xx. It deletes
+its ride and trips at the end, so nothing shows on the site. The guest accounts
+themselves stay; remove them in the Supabase SQL Editor:
+
+```sql
+delete from auth.users u
+using public.profiles p
+where p.id = u.id and u.is_anonymous and p.first_name like 'QATEST-%';
+```
+
 ---
 
 ## How matching works

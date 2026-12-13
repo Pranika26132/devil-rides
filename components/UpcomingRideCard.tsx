@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { RideTime, RouteLabel } from "@/components/ride-bits";
 import { NameWithBadge } from "@/components/VerifiedBadge";
-import { riderBadges, riderNames, type UpcomingRide } from "@/lib/upcoming";
-import { easternDateKey, formatDate } from "@/lib/time";
+import { rideHref, riderBadges, riderNames, type UpcomingRide } from "@/lib/upcoming";
+import { formatDate } from "@/lib/time";
 
 /** One ride on the public lists. Never shows contact info or last names. */
 export default function UpcomingRideCard({ ride, showDate = true }: { ride: UpcomingRide; showDate?: boolean }) {
@@ -12,7 +12,7 @@ export default function UpcomingRideCard({ ride, showDate = true }: { ride: Upco
   const badges = riderBadges(ride);
   return (
     <Link
-      href={`/trip/new?dir=${ride.direction}&dest=${ride.dest.id}&date=${easternDateKey(ride.leaveAt)}`}
+      href={rideHref(ride.id)}
       className="group block rounded-lg bg-navy p-5 text-on-navy transition-colors hover:bg-navy-2"
     >
       <p className="text-sm text-on-navy-muted">

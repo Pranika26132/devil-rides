@@ -5,6 +5,8 @@
  * "a little early" (going to the airport) or "a little later" (coming back).
  */
 export const EARLY_TIER_MAX_MINUTES = 45;
+/** Rides further off than this (e.g. the day before a flight) aren't shown as matches at all. */
+export const STRETCH_MAX_MINUTES = 6 * 60;
 
 /** Default flexibility going out: earliest leave time = latest leave time − this. */
 export const DEFAULT_FLEXIBILITY_MINUTES = 120;

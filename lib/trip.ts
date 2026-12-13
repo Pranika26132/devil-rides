@@ -2,7 +2,7 @@
 
 import { getDestination, type Direction } from "./destinations";
 import { computeReturnWindow, computeWindow, latestLeave, readyToLeave, type Window } from "./matching";
-import { addMinutes, easternDateKey, easternTimeKey, easternToDate, MINUTE, minutesBetween } from "./time";
+import { addMinutes, easternDateKey, easternTimeKey, easternToDate, formatTime, MINUTE, minutesBetween } from "./time";
 
 /**
  * The form asks for "earliest I'd leave" as a clock time. Put it on the same
@@ -200,4 +200,53 @@ export function tripRowToFields(t: {
   }
   if (t.direction === "from") f.latestTime = easternTimeKey(new Date(t.latest_leave));
   return f;
+}
+
+/**
+ * Joining a specific ride straight from its page: build the joiner's trip from
+ * their own flight/arrival time plus that ride's leave time, so the ride is
+ * exactly inside their window. Errors when that ride can't work for them
+ * (e.g. it leaves after their flight, or before they'd land).
+ */
+export function tripFieldsForRide(
+  ride: { destination: string; direction: Direction; leaveAt: Date },
+  date: string,
+  time: string,
+  now: Date = new Date(),
+): { ok: true; fields: TripFields } | { ok: false; error: string } {
+  const dest = getDestination(ride.destination);
+  if (!dest) return { ok: false, error: "This ride's destination isn't supported." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
+    return { ok: false, error: `Enter your ${dest.departureNoun} date and time.` };
+  }
+  const rideTime = easternTimeKey(ride.leaveAt);
+  let fields: TripFields;
+  if (ride.direction === "from") {
+    fields = {
+      destination: dest.id,
+      direction: "from",
+      date,
+      departureTime: time,
+      bufferMinutes: dest.defaultReturnBufferMinutes,
+      earliestTime: "",
+      latestTime: rideTime,
+    };
+  } else {
+    const buf = bufferFromLatestLeave(dest.id, date, time, rideTime);
+    fields = { destination: dest.id, direction: "to", date, departureTime: time, bufferMinutes: buf ?? NaN, earliestTime: rideTime };
+  }
+  const parsed = parseTrip(fields, now);
+  const at = ride.leaveAt.getTime();
+  const fits = parsed.ok && parsed.window.earliest.getTime() <= at && at <= parsed.window.latest.getTime();
+  if (!fits) {
+    const when = formatTime(ride.leaveAt);
+    return {
+      ok: false,
+      error:
+        ride.direction === "from"
+          ? `This ride leaves at ${when}, before you'd be ready to go. Check your ${dest.departureNoun} time.`
+          : `This ride leaves at ${when}, which is too late for that ${dest.departureNoun}. Check your ${dest.departureNoun} time.`,
+    };
+  }
+  return { ok: true, fields };
 }

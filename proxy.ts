@@ -1,15 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isPublic } from "./lib/public-paths";
 import { AUTH_COOKIE_OPTIONS } from "./lib/supabase/cookies";
-
-// Pages anyone can open without signing in. Browsing rides is open; joining
-// or posting makes a guest account (/start) if there's no session yet.
-const PUBLIC_EXACT = ["/", "/login", "/start", "/trip/new", "/rides", "/rides/all", "/opengraph-image", "/twitter-image"];
-const PUBLIC_PREFIX = ["/auth/"];
-
-function isPublic(pathname: string) {
-  return PUBLIC_EXACT.includes(pathname) || PUBLIC_PREFIX.some((p) => pathname.startsWith(p));
-}
 
 /**
  * Runs before every page and server action: refreshes the Supabase session
@@ -71,6 +63,6 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Everything except static files, images and the link-preview images.
-    "/((?!_next/static|_next/image|favicon.ico|opengraph-image|twitter-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|_vercel|favicon.ico|robots.txt|sitemap.xml|opengraph-image|twitter-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

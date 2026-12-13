@@ -395,3 +395,12 @@ describe("rideStatus", () => {
     expect(rideStatus("close", 0, "from").label).toBe("Leaves before you're ready");
   });
 });
+
+describe("far-off rides aren't matches", () => {
+  it("hides a ride more than 6 hours before the window (e.g. the day before a flight)", () => {
+    const ctx = rduContext(t("10:00"), t("08:00"));
+    expect(classify(t("02:00"), ctx)?.tier).toBe("stretch"); // exactly 6 hrs early
+    expect(classify(t("01:59"), ctx)).toBeNull();
+    expect(classify(t("12:00", "2026-12-13"), ctx)).toBeNull(); // ~20 hrs early
+  });
+});
