@@ -1,13 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, IBM_Plex_Mono } from "next/font/google";
 import Link from "next/link";
 import { Analytics } from "@vercel/analytics/next";
 import NavLinks from "@/components/NavLinks";
 import { APP_NAME, APP_TAGLINE, PRODUCTION_URL } from "@/lib/config";
 import "./globals.css";
-
-const archivo = Archivo({ variable: "--font-archivo", subsets: ["latin"], axes: ["wdth"] });
-const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500", "600"] });
 
 export const metadata: Metadata = {
   metadataBase: new URL(PRODUCTION_URL),
@@ -18,19 +14,16 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0b1d3a",
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${archivo.variable} ${plexMono.variable} h-full antialiased`}>
+    <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
-        <header className="sticky top-0 z-10 bg-navy text-board">
+        <header className="border-b border-line">
           <nav className="mx-auto flex h-14 max-w-xl items-center justify-between px-4">
-            <Link
-              href="/"
-              className="text-[1.05rem] font-extrabold uppercase tracking-[0.08em] [font-stretch:115%]"
-            >
+            <Link href="/" className="text-[17px] font-semibold text-ink">
               {APP_NAME}
             </Link>
             <NavLinks />

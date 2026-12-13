@@ -29,7 +29,7 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] text-navy">{setup ? "Almost done" : "Your profile"}</h1>
+        <h1 className="title">{setup ? "Almost done" : "Your profile"}</h1>
         <p className="mt-1 text-muted">{setup ? "Just two things." : user.email}</p>
       </div>
       {error && <p className="error">{error}</p>}

@@ -94,29 +94,18 @@ export type Tier = "fits" | "early" | "stretch" | "close";
 
 export const TIER_ORDER: Tier[] = ["fits", "early", "stretch", "close"];
 
-export type StatusTone = "fits" | "near" | "far" | "warn";
+export type StatusTone = "good" | "neutral" | "warn";
 
-/**
- * Departure-board status for a ranked ride, e.g. FITS, 30 MIN EARLY, STRETCH.
- * `label` is the short uppercase chip; the ride's own `label` has the full sentence.
- */
-export function boardStatus(
-  tier: Tier,
-  minutesOff: number,
-  direction: Direction = "to",
-): { label: string; tone: StatusTone } {
+/** Short status line for a ranked ride, e.g. "Fits your time" or "30 min earlier". */
+export function rideStatus(tier: Tier, minutesOff: number, direction: Direction = "to"): { label: string; tone: StatusTone } {
   switch (tier) {
     case "fits":
-      return { label: "FITS", tone: "fits" };
+      return { label: "Fits your time", tone: "good" };
     case "early":
-      return {
-        label: `${formatDuration(minutesOff)} ${direction === "to" ? "early" : "later"}`.toUpperCase(),
-        tone: "near",
-      };
     case "stretch":
-      return { label: "STRETCH", tone: "far" };
+      return { label: `${formatDuration(minutesOff)} ${direction === "to" ? "earlier" : "later"}`, tone: "neutral" };
     case "close":
-      return { label: direction === "to" ? "TIGHT" : "BEFORE READY", tone: "warn" };
+      return { label: direction === "to" ? "Cutting it close" : "Leaves before you're ready", tone: "warn" };
   }
 }
 

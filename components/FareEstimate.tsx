@@ -1,4 +1,4 @@
-import { RouteCode } from "@/components/board";
+import { RouteLabel } from "@/components/ride-bits";
 import type { Destination, Direction } from "@/lib/destinations";
 import { CAPACITY_STANDARD } from "@/lib/constants";
 import { splitFare } from "@/lib/matching";
@@ -22,32 +22,31 @@ export default function FareEstimate({
   const range = minTotal ? `~$${minTotal}–${maxTotal}` : `up to ~$${maxTotal}`;
   const canAddOne = capacity === undefined || people < capacity;
   return (
-    <div className="space-y-2 text-sm">
+    <div className="space-y-1.5 text-[15px]">
       <p className="text-muted">
-        <RouteCode destination={destination} direction={direction} className="mr-1.5 text-xs text-navy" />
-        <span className="data text-ink">{range}</span> total with tip
+        <RouteLabel destination={destination} direction={direction} />: {range} total with tip
         {note && <> ({note})</>}.
       </p>
       {people >= 2 ? (
         <p>
-          Split {people} ways: <span className="data text-xl font-semibold text-navy">≈${splitFare(maxTotal, people)}</span> each
+          Split {people} ways: <span className="font-medium">≈${splitFare(maxTotal, people)}</span> each
           {canAddOne && (
             <span className="block text-muted">
-              With one more person: <span className="data">≈${splitFare(maxTotal, people + 1)}</span> each
+              With one more person: <span>≈${splitFare(maxTotal, people + 1)}</span> each
             </span>
           )}
         </p>
       ) : (
         canAddOne && (
           <p>
-            With one more person: <span className="data text-xl font-semibold text-navy">≈${splitFare(maxTotal, 2)}</span> each
+            With one more person: <span className="font-medium">≈${splitFare(maxTotal, 2)}</span> each
           </p>
         )
       )}
       {people > CAPACITY_STANDARD && (
-        <p className="font-medium text-amber-ink">With {people} people you&apos;ll need an XL, which costs more than this.</p>
+        <p className="text-danger">With {people} people you&apos;ll need an XL, which costs more than this.</p>
       )}
-      <p className="text-xs text-muted">
+      <p className="text-sm text-muted">
         Estimate only. Check the apps for the real price.
       </p>
     </div>

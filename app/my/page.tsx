@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Plus } from "lucide-react";
-import { RouteCode, StatusChip } from "@/components/board";
+import { RouteLabel } from "@/components/ride-bits";
 import ConfirmButton from "@/components/ConfirmButton";
 import Flash from "@/components/Flash";
 import { requireProfile } from "@/lib/auth";
@@ -39,48 +38,40 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
   const tripRide = new Map((memberships ?? []).map((m) => [m.trip_id as string, m.ride_id as string]));
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] text-navy">Hi, {profile.first_name}</h1>
-          <p className="text-muted">Your upcoming rides</p>
-        </div>
-        <Link href="/trip/new" className="btn-primary min-h-11 px-4 text-sm">
-          <Plus className="size-4" strokeWidth={2.5} aria-hidden />
-          Trip
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="title">Your trips</h1>
+        <Link href="/trip/new" className="btn-secondary text-accent">
+          Add a trip
         </Link>
       </div>
 
       <Flash sp={sp} />
 
       {(trips ?? []).length === 0 ? (
-        <div className="card text-center">
-          <p className="text-lg font-semibold">No upcoming trips</p>
-          <p className="mt-1 text-sm text-muted">Add your flight or train to find people to split a ride with.</p>
-          <Link href="/trip/new" className="btn-primary mt-4 w-full">
+        <div className="space-y-3 border-t border-line pt-4">
+          <p className="text-[15px] text-muted">
+            No upcoming trips, {profile.first_name}. Add your flight or train to find people to split a ride with.
+          </p>
+          <Link href="/trip/new" className="btn-primary w-full">
             Add a trip
           </Link>
         </div>
       ) : (
-        <ul className="space-y-3">
+        <ul className="divide-y divide-line border-y border-line">
           {trips!.map((t) => {
             const dest = getDestination(t.destination);
             const rid = tripRide.get(t.id);
             const ride = rid ? rideById.get(rid) : undefined;
             const window = { earliest: new Date(t.earliest_leave), latest: new Date(t.latest_leave) };
             return (
-              <li key={t.id} className="card space-y-3">
+              <li key={t.id} className="space-y-3 py-4">
                 <div>
-                  <div className="flex items-center justify-between gap-3">
-                    {dest ? (
-                      <RouteCode destination={dest} direction={t.direction} className="text-sm text-navy" />
-                    ) : (
-                      <span className="data text-sm">{t.destination}</span>
-                    )}
-                    {ride ? <StatusChip tone="fits">IN A RIDE</StatusChip> : <StatusChip tone="paper">LOOKING</StatusChip>}
-                  </div>
-                  <p className="data mt-2 text-xs text-muted">{formatDate(new Date(t.departure_at)).toUpperCase()}</p>
-                  <p className="text-lg font-bold text-navy">
+                  <p className="text-sm text-muted">
+                    {dest ? <RouteLabel destination={dest} direction={t.direction} /> : t.destination} ·{" "}
+                    {formatDate(new Date(t.departure_at))}
+                  </p>
+                  <p className="text-[17px] font-medium">
                     {t.direction === "from"
                       ? `${dest?.kind === "airport" ? "Lands" : "Arrives"} ${formatTime(new Date(t.departure_at))}`
                       : `${formatTime(new Date(t.departure_at))} ${dest?.departureNoun ?? ""}`}
@@ -88,35 +79,35 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
                   <p className="text-sm text-muted">
                     Leave {t.direction === "from" ? (dest?.placePhrase ?? "") : "campus"} {formatWindowShort(window)}
                   </p>
+                  {ride ? (
+                    <p className="mt-1 text-sm text-accent">
+                      In a ride: leaves {formatTime(new Date(ride.leave_at))}, {groupSizeLabel(memberCount(ride.id))}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-sm text-muted">Not in a ride yet</p>
+                  )}
                 </div>
-                {ride ? (
-                  <Link
-                    href={`/rides/${ride.id}`}
-                    className="group flex items-center gap-3 rounded-[10px] bg-navy p-3 text-sm text-board transition-colors hover:bg-navy-2"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-semibold">
-                        Leaves {formatTime(new Date(ride.leave_at))} · {groupSizeLabel(memberCount(ride.id))}
-                      </span>
-                      <span className="block text-board-muted">Open ride and contacts</span>
-                    </span>
-                    <ChevronRight className="size-5 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden />
-                  </Link>
-                ) : (
-                  <Link href={`/rides?${tripToParams(tripRowToFields(t))}`} className="btn-secondary w-full">
-                    See matching rides
-                  </Link>
-                )}
-                <form action={deleteTrip}>
-                  <input type="hidden" name="trip_id" value={t.id} />
-                  <ConfirmButton
-                    className="min-h-10 text-sm text-muted underline-offset-2 hover:underline"
-                    message={ride ? "Delete this trip? You'll also leave its ride." : "Delete this trip?"}
-                    pendingText="Deleting…"
-                  >
-                    Delete trip
-                  </ConfirmButton>
-                </form>
+                <div className="flex items-center gap-3">
+                  {ride ? (
+                    <Link href={`/rides/${ride.id}`} className="btn-primary flex-1">
+                      Open ride
+                    </Link>
+                  ) : (
+                    <Link href={`/rides?${tripToParams(tripRowToFields(t))}`} className="btn-secondary flex-1 text-accent">
+                      See matching rides
+                    </Link>
+                  )}
+                  <form action={deleteTrip}>
+                    <input type="hidden" name="trip_id" value={t.id} />
+                    <ConfirmButton
+                      className="btn-ghost text-muted hover:text-danger"
+                      message={ride ? "Delete this trip? You'll also leave its ride." : "Delete this trip?"}
+                      pendingText="Deleting…"
+                    >
+                      Delete
+                    </ConfirmButton>
+                  </form>
+                </div>
               </li>
             );
           })}

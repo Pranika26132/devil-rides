@@ -384,15 +384,14 @@ describe("coming back to Duke (direction: from)", () => {
   });
 });
 
-describe("boardStatus", () => {
-  it("gives short uppercase chips for each tier", async () => {
-    const { boardStatus } = await import("../matching");
-    expect(boardStatus("fits", 0)).toEqual({ label: "FITS", tone: "fits" });
-    expect(boardStatus("early", 30).label).toBe("30 MIN EARLY");
-    expect(boardStatus("early", 30, "from").label).toBe("30 MIN LATER");
-    expect(boardStatus("early", 45).label).toBe("45 MIN EARLY");
-    expect(boardStatus("stretch", 120)).toEqual({ label: "STRETCH", tone: "far" });
-    expect(boardStatus("close", 0).label).toBe("TIGHT");
-    expect(boardStatus("close", 0, "from").label).toBe("BEFORE READY");
+describe("rideStatus", () => {
+  it("gives a short status for each tier", async () => {
+    const { rideStatus } = await import("../matching");
+    expect(rideStatus("fits", 0)).toEqual({ label: "Fits your time", tone: "good" });
+    expect(rideStatus("early", 30).label).toBe("30 min earlier");
+    expect(rideStatus("early", 30, "from").label).toBe("30 min later");
+    expect(rideStatus("stretch", 90).label).toBe("1 hr 30 min earlier");
+    expect(rideStatus("close", 0).tone).toBe("warn");
+    expect(rideStatus("close", 0, "from").label).toBe("Leaves before you're ready");
   });
 });

@@ -108,7 +108,7 @@ npm run seed              # fake students and rides for tomorrow
 npm run seed -- --clean   # remove them again
 ```
 
-Then add a trip: **Leaving Duke → RDU Airport**, tomorrow, **10:00** flight, earliest **8:00**. You'll see every status on the board: FITS (8:00), 10 MIN EARLY / 30 MIN EARLY (7:50, 7:30), STRETCH (7:00, 6:00), TIGHT (8:30). The 8:45 ride is hidden because you'd arrive too late. For return rides, try **Back to Duke ← RDU Airport**, tomorrow, flight lands **15:00**.
+Then add a trip: **Leaving Duke → RDU Airport**, tomorrow, **10:00** flight, earliest **8:00**. You'll see every status: Fits your time (8:00), 10 / 30 min earlier (7:50, 7:30), longer stretches (7:00, 6:00), Cutting it close (8:30). The 8:45 ride is hidden because you'd arrive too late. For return rides, try **Back to Duke ← RDU Airport**, tomorrow, flight lands **15:00**.
 
 Seed users have emails like `seed.alex.x1y2z@duke.edu`. No emails are sent, and nobody can sign in as them.
 
@@ -159,14 +159,14 @@ Trips go both ways: **Leaving Duke** (to the airport/station) and **Back to Duke
 
 - **Your window:** `latest leave = departure − buffer − drive time`. `earliest leave` is what you enter (default: latest − 2 hrs).
 - **Rides to the same destination** leaving in the 24 hours before your departure are ranked into tiers:
-  - **FITS:** leaves inside your window.
-  - **N MIN EARLY:** up to 45 min before your earliest time.
-  - **STRETCH:** earlier than that. Always shown, so you never see an empty screen when there's any ride at all.
-  - **TIGHT:** after your latest time. Only shown if you'd still arrive 60 min before a flight (15 min for train or bus).
+  - **Fits your time:** leaves inside your window.
+  - **A little earlier:** up to 45 min before your earliest time.
+  - **Stretch:** earlier than that. Always shown, so you never see an empty screen when there's any ride at all.
+  - **Cutting it close:** after your latest time. Only shown if you'd still arrive 60 min before a flight (15 min for train or bus).
 **Back to Duke**
 
 - **Your window:** `ready = landing/arrival time + time to get off and get bags` (default 30 min at RDU, 10 at the stations). `latest` is the latest you'd wait (default: ready + 1 hr).
-- Rides leaving in the 24 hours after you land are ranked the same way, mirrored: FITS · N MIN LATER (you'd wait up to 45 min longer) · STRETCH (longer) · BEFORE READY (leaves before you said you'd be ready, but at least 15 min after you land; 5 min at a station).
+- Rides leaving in the 24 hours after you land are ranked the same way, mirrored: fits · a little later (you'd wait up to 45 min longer) · stretch (longer) · leaves before you're ready (leaves before you said you'd be ready, but at least 15 min after you land; 5 min at a station).
 - The suggested time for a return group is the **earliest** time everyone is ready, so nobody waits around.
 
 **Both directions**

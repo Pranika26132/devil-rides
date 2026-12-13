@@ -26,8 +26,8 @@ export default async function ConfirmPage({ searchParams }: PageProps<"/auth/con
 
   return (
     <div className="space-y-6">
-      <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] text-navy">Almost there</h1>
-      <form action={confirmSignIn} className="card space-y-4">
+      <h1 className="title">Almost there</h1>
+      <form action={confirmSignIn} className="space-y-4">
         <input type="hidden" name="token_hash" value={tokenHash} />
         <input type="hidden" name="code" value={code} />
         <input type="hidden" name="type" value={type} />

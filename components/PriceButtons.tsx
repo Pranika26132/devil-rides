@@ -1,4 +1,3 @@
-import { ArrowUpRight } from "lucide-react";
 import { priceLinks } from "@/lib/deeplinks";
 import type { Destination, Direction } from "@/lib/destinations";
 
@@ -6,13 +5,11 @@ export default function PriceButtons({ destination, direction = "to" }: { destin
   const { uber, lyft } = priceLinks(destination, direction);
   return (
     <div className="grid grid-cols-2 gap-2">
-      <a href={uber} target="_blank" rel="noopener noreferrer" className="btn-secondary text-sm">
-        Uber price
-        <ArrowUpRight className="size-4" aria-hidden />
+      <a href={uber} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+        Check Uber price
       </a>
-      <a href={lyft} target="_blank" rel="noopener noreferrer" className="btn-secondary text-sm">
-        Lyft price
-        <ArrowUpRight className="size-4" aria-hidden />
+      <a href={lyft} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+        Check Lyft price
       </a>
     </div>
   );

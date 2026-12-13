@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Mail, MessageSquareText } from "lucide-react";
-import { BoardTime, RouteCode, StatusChip } from "@/components/board";
+import { RideTime, RouteLabel } from "@/components/ride-bits";
 import ConfirmButton from "@/components/ConfirmButton";
 import FareEstimate from "@/components/FareEstimate";
 import Flash from "@/components/Flash";
@@ -18,8 +17,7 @@ import { joinRide, leaveRide } from "../actions";
 
 export const metadata: Metadata = { title: "Ride" };
 
-const CONTACT =
-  "inline-flex min-h-10 max-w-full items-center gap-2 rounded-[8px] border border-navy/20 px-3 font-semibold text-navy transition-colors hover:border-navy/40 hover:bg-navy/5";
+const CONTACT = "inline-flex min-h-9 max-w-full items-center truncate text-accent hover:underline";
 
 export default async function RidePage({ params, searchParams }: PageProps<"/rides/[id]">) {
   const { id } = await params;
@@ -39,28 +37,20 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
   const full = count >= ride.capacity;
 
   const header = (
-    <section className="board px-4 pt-3 pb-4" aria-label="Ride">
-      <div className="flex items-center justify-between gap-3 border-b border-navy-line pb-3">
-        {dest ? (
-          <RouteCode destination={dest} direction={direction} className="text-sm text-amber" />
-        ) : (
-          <span className="data text-sm text-amber">{ride.destination.toUpperCase()}</span>
-        )}
-        <span className="data text-xs text-board-muted">{formatDate(leaveAt).toUpperCase()}</span>
-      </div>
-      <div className="flex items-end justify-between gap-3 pt-4">
-        <div>
-          <p className="data text-[0.7rem] tracking-[0.12em] text-board-muted">LEAVES</p>
-          <h1>
-            <BoardTime date={leaveAt} className="text-[2.6rem] leading-none" />
-          </h1>
-        </div>
-        <div className="space-y-1.5 pb-1 text-right">
-          {expired ? <StatusChip tone="far">PAST</StatusChip> : full ? <StatusChip tone="far">FULL</StatusChip> : isMember ? <StatusChip tone="fits">YOU&apos;RE IN</StatusChip> : null}
-          <p className="text-xs text-board-muted">{groupSizeLabel(count)}</p>
-        </div>
-      </div>
-    </section>
+    <header>
+      <p className="text-sm text-muted">
+        {dest ? <RouteLabel destination={dest} direction={direction} /> : ride.destination} · {formatDate(leaveAt)}
+        {expired && " · Past"}
+      </p>
+      <h1 className="title mt-1">
+        Leaves <RideTime date={leaveAt} />
+      </h1>
+      <p className="mt-0.5 text-[15px] text-muted">
+        {groupSizeLabel(count)}
+        {full && !expired && " · Full"}
+        {isMember && <span className="text-accent"> · You&apos;re in</span>}
+      </p>
+    </header>
   );
 
   // ── Not in this ride: summary + join ───────────────────────────────────────
@@ -81,9 +71,9 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
         {header}
         <Flash sp={sp} />
         {dest && (
-          <div className="card">
+          <section className="border-t border-line pt-4">
             <FareEstimate destination={dest} people={count + 1} capacity={ride.capacity} direction={direction} />
-          </div>
+          </section>
         )}
         {!full && !expired ? (
           trip ? (
@@ -139,8 +129,8 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
         </p>
       )}
 
-      <div className="card space-y-3">
-        <h2 className="font-bold text-navy">Who&apos;s going</h2>
+      <section className="space-y-2 border-t border-line pt-4">
+        <h2 className="font-medium">Who&apos;s going</h2>
         <ul className="divide-y divide-line">
           {ride.members.map((m) => {
             const phone = contactFor(m.user_id, "phone");
@@ -148,25 +138,23 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
             const mine = m.user_id === user.id;
             return (
               <li key={m.user_id} className="py-3 first:pt-0 last:pb-0">
-                <p className="font-semibold">
+                <p className="font-medium">
                   {m.profile?.first_name ?? "Someone"}
                   {mine && <span className="font-normal text-muted"> (you)</span>}
                 </p>
-                <div className="mt-1 flex flex-wrap gap-2 text-sm">
+                <div className="flex flex-wrap gap-x-4 text-[15px]">
                   {phone && (
                     <a href={`sms:${phone.replace(/[^\d+]/g, "")}`} className={CONTACT}>
-                      <MessageSquareText className="size-4 shrink-0" strokeWidth={2} aria-hidden />
-                      <span className="data">{phone}</span>
+                      Text {phone}
                     </a>
                   )}
                   {email && (
                     <a href={`mailto:${email}`} className={CONTACT}>
-                      <Mail className="size-4 shrink-0" strokeWidth={2} aria-hidden />
-                      <span className="truncate">{email}</span>
+                      {email}
                     </a>
                   )}
                   {mine && !phone && (
-                    <Link href={`/profile?next=${encodeURIComponent(back)}`} className="font-semibold text-amber-ink underline">
+                    <Link href={`/profile?next=${encodeURIComponent(back)}`} className="text-accent underline">
                       Add your phone so they can text you
                     </Link>
                   )}
@@ -175,13 +163,13 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
             );
           })}
         </ul>
-      </div>
+      </section>
 
       {dest && (
-        <div className="card space-y-3">
+        <section className="space-y-3 border-t border-line pt-4">
           <FareEstimate destination={dest} people={count} capacity={ride.capacity} direction={direction} />
           <PriceButtons destination={dest} direction={direction} />
-        </div>
+        </section>
       )}
 
       <form action={leaveRide}>

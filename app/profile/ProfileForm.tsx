@@ -19,7 +19,7 @@ export default function ProfileForm({ setup, next, email, firstName, phone }: Pr
       <input type="hidden" name="setup" value={setup ? "1" : "0"} />
       <input type="hidden" name="next" value={next} />
 
-      <div className="card space-y-4">
+      <div className="space-y-4">
         <div>
           <label htmlFor="first_name" className="label">
             First name

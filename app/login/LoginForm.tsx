@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { MailCheck } from "lucide-react";
 import { DUKE_EMAIL_RE } from "@/lib/duke";
 import { sendCode, verifyCode, type LoginState } from "./actions";
 
@@ -77,10 +76,7 @@ function Inner({ next, initialError, testEmails = [], onRestart }: Props & { onR
       <input type="hidden" name="next" value={next} />
       <input type="hidden" name="email" value={sendState.email} />
       <div className="space-y-1">
-        <p className="flex items-center gap-2 text-lg font-bold text-navy">
-          <MailCheck className="size-5 shrink-0" strokeWidth={2} aria-hidden />
-          Check your Duke email
-        </p>
+        <p className="font-medium">Check your Duke email</p>
         <p className="text-sm text-muted">
           {sendState.message} It can take a minute. Check spam if you don&apos;t see it.
         </p>
@@ -99,7 +95,7 @@ function Inner({ next, initialError, testEmails = [], onRestart }: Props & { onR
           required
           autoFocus
           placeholder="123456"
-          className="field data text-center text-2xl tracking-[0.4em]"
+          className="field text-center text-2xl tracking-[0.3em] tabular-nums"
         />
       </div>
       {verifyState.error && <p className="error">{verifyState.error}</p>}

@@ -2,13 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Bus, ChevronLeft, ChevronRight, Plane, PlaneLanding, PlaneTakeoff, TrainFront, type LucideIcon } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { DESTINATIONS, getDestination, type Destination, type Direction } from "@/lib/destinations";
 import { defaultLatestWait, describeWindow, readyToLeave } from "@/lib/matching";
 import { easternDateKey, easternTimeKey, easternToDate } from "@/lib/time";
 import { bufferFromLatestLeave, defaultLeaveTime, parseTrip, tripToParams, type TripFields } from "@/lib/trip";
-
-const ICON: Record<string, LucideIcon> = { airport: Plane, train: TrainFront, bus: Bus };
 
 /** Coming back: default "latest I'd wait" (ready time + 1 hr). */
 function defaultWait(dest: Destination, date: string, time: string): string {
@@ -80,29 +78,26 @@ export default function TripForm({ initialDirection }: { initialDirection?: Dire
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3" aria-label={`Step ${step} of 3`}>
-        <div className="flex flex-1 gap-1.5" aria-hidden>
-          {[1, 2, 3].map((n) => (
-            <span key={n} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${n <= step ? "bg-navy" : "bg-line"}`} />
-          ))}
-        </div>
-        <span className="data text-xs font-semibold text-muted">{step}/3</span>
-      </div>
+      <p className="text-sm text-muted">Step {step} of 3</p>
 
       {step === 1 && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <h1 className={H1}>Where are you headed?</h1>
-          <BigButton onClick={() => setDirection("to")} Icon={PlaneTakeoff} title="Leaving Duke" sub="To the airport or station" />
-          <BigButton onClick={() => setDirection("from")} Icon={PlaneLanding} title="Back to Duke" sub="From the airport or station" />
+          <OptionList>
+            <Option onClick={() => setDirection("to")} title="Leaving Duke" sub="To the airport or station" />
+            <Option onClick={() => setDirection("from")} title="Back to Duke" sub="From the airport or station" />
+          </OptionList>
         </div>
       )}
 
       {step === 2 && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <h1 className={H1}>{direction === "to" ? "Going to…" : "Coming from…"}</h1>
-          {DESTINATIONS.map((d) => (
-            <BigButton key={d.id} onClick={() => setDestId(d.id)} Icon={ICON[d.kind]} title={d.name} code={d.code} />
-          ))}
+          <OptionList>
+            {DESTINATIONS.map((d) => (
+              <Option key={d.id} onClick={() => setDestId(d.id)} title={d.name} />
+            ))}
+          </OptionList>
         </div>
       )}
 
@@ -168,10 +163,7 @@ export default function TripForm({ initialDirection }: { initialDirection?: Dire
           {preview && (
             <div aria-live="polite">
               {preview.ok ? (
-                <p className="board px-4 py-3 text-[0.95rem] font-semibold leading-snug">
-                  <span className="data mb-1 block text-[0.7rem] tracking-[0.12em] text-amber">YOUR WINDOW</span>
-                  {describeWindow(preview.window, direction!, dest.placePhrase)}
-                </p>
+                <p className="notice text-[15px]">{describeWindow(preview.window, direction!, dest.placePhrase)}</p>
               ) : (
                 <p className="error">{preview.error}</p>
               )}
@@ -186,7 +178,6 @@ export default function TripForm({ initialDirection }: { initialDirection?: Dire
 
       {step > 1 && (
         <button type="button" onClick={back} className="btn-ghost w-full">
-          <ChevronLeft className="size-5" aria-hidden />
           Back
         </button>
       )}
@@ -219,42 +210,26 @@ function TimeField({
         required
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`field data ${touched ? "text-ink" : "text-muted"}`}
+        className={`field ${touched ? "text-ink" : "text-muted"}`}
       />
     </div>
   );
 }
 
-const H1 = "text-[1.9rem] font-extrabold leading-tight tracking-[-0.02em] text-navy text-balance";
+const H1 = "title";
 
-function BigButton({
-  onClick,
-  Icon,
-  title,
-  sub,
-  code,
-}: {
-  onClick: () => void;
-  Icon: LucideIcon;
-  title: string;
-  sub?: string;
-  code?: string;
-}) {
+function OptionList({ children }: { children: React.ReactNode }) {
+  return <div className="divide-y divide-line overflow-hidden rounded-md border border-line">{children}</div>;
+}
+
+function Option({ onClick, title, sub }: { onClick: () => void; title: string; sub?: string }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex w-full items-center gap-4 rounded-[14px] border border-line bg-sheet p-4 text-left transition-[border-color,background-color,transform] duration-150 hover:border-navy/40 hover:bg-white active:scale-[0.99]"
-    >
-      <span className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-navy text-board" aria-hidden>
-        <Icon className="size-5" strokeWidth={1.9} />
-      </span>
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-soft">
       <span className="min-w-0 flex-1">
-        <span className="block text-lg font-bold leading-tight text-navy">{title}</span>
+        <span className="block text-base">{title}</span>
         {sub && <span className="block text-sm text-muted">{sub}</span>}
       </span>
-      {code && <span className="data text-sm font-semibold tracking-[0.06em] text-muted">{code}</span>}
-      <ChevronRight className="size-5 shrink-0 text-navy/60 transition-transform group-hover:translate-x-0.5" aria-hidden />
+      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
     </button>
   );
 }
