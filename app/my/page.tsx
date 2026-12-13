@@ -6,6 +6,7 @@ import { requireProfile } from "@/lib/auth";
 import { getDestination } from "@/lib/destinations";
 import { formatWindowShort } from "@/lib/matching";
 import { easternToDate, easternDateKey, formatDate, formatTime } from "@/lib/time";
+import { groupSizeLabel } from "@/lib/rides";
 import { tripRowToFields, tripToParams } from "@/lib/trip";
 import type { Ride, Trip } from "@/lib/types";
 import { deleteTrip } from "./actions";
@@ -83,7 +84,7 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
                 {ride ? (
                   <Link href={`/rides/${ride.id}`} className="block rounded-xl bg-duke-50 p-3 text-sm">
                     <span className="font-semibold text-duke-navy">
-                      ✅ In a ride: leaves {formatTime(new Date(ride.leave_at))}, {memberCount(ride.id)}/{ride.capacity} people
+                      ✅ In a ride: leaves {formatTime(new Date(ride.leave_at))}, {groupSizeLabel(memberCount(ride.id))}
                     </span>
                     <span className="block text-duke">Open ride and contacts →</span>
                   </Link>

@@ -9,7 +9,7 @@ import ReportForm from "@/components/ReportForm";
 import { requireProfile } from "@/lib/auth";
 import { getDestination } from "@/lib/destinations";
 import { groupWindow } from "@/lib/matching";
-import { loadRide, memberWindows } from "@/lib/rides";
+import { groupSizeLabel, loadRide, memberWindows, nextJoinNeedsXl } from "@/lib/rides";
 import { formatDate, formatTime, isPastEasternDate } from "@/lib/time";
 import { type ContactMethod, type Trip } from "@/lib/types";
 import { joinRide, leaveRide } from "../actions";
@@ -42,7 +42,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
       </p>
       <h1 className="mt-1 text-3xl font-extrabold text-duke-navy">Leaves {formatTime(leaveAt)}</h1>
       <p className="mt-1 text-sm text-muted">
-        {count}/{ride.capacity} going{ride.capacity === 6 && " · XL"}
+        {groupSizeLabel(count)}
       </p>
     </div>
   );
@@ -76,7 +76,11 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
               <input type="hidden" name="trip_id" value={trip.id} />
               <input type="hidden" name="back" value={back} />
               <input type="hidden" name="leave_current" value="1" />
-              <ConfirmButton className="btn-primary w-full text-lg" pendingText="Joining…">
+              <ConfirmButton
+                className="btn-primary w-full text-lg"
+                message={nextJoinNeedsXl(count) ? `You'd be person #${count + 1}, so the group will need an XL (a bigger car that costs a bit more). Join anyway?` : undefined}
+                pendingText="Joining…"
+              >
                 Join this ride
               </ConfirmButton>
             </form>

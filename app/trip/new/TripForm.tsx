@@ -9,8 +9,20 @@ import { parseTrip, tripToParams, type TripFields } from "@/lib/trip";
 
 const ICON: Record<string, string> = { airport: "✈️", train: "🚆", bus: "🚌" };
 
-/** Build trip fields using the default flexibility; times can be adjusted on the results page. */
-function buildFields(dest: Destination, direction: Direction, date: string, time: string): TripFields | null {
+/** Default flexible time: earliest leave (going out) or latest wait (coming back). */
+function defaultFlex(dest: Destination, direction: Direction, date: string, time: string): string {
+  try {
+    const t = easternToDate(date, time);
+    return direction === "from"
+      ? easternTimeKey(defaultLatestWait(readyToLeave(t, dest.defaultReturnBufferMinutes)))
+      : easternTimeKey(defaultEarliestLeave(latestLeave(t, dest.defaultBufferMinutes, dest.driveMinutes)));
+  } catch {
+    return "";
+  }
+}
+
+/** Build trip fields; `flex` is the user's chosen time (or the default). */
+function buildFields(dest: Destination, direction: Direction, date: string, time: string, flex: string): TripFields | null {
   try {
     const t = easternToDate(date, time);
     if (direction === "from") {
@@ -22,7 +34,7 @@ function buildFields(dest: Destination, direction: Direction, date: string, time
         departureTime: time,
         bufferMinutes: buf,
         earliestTime: "",
-        latestTime: easternTimeKey(defaultLatestWait(readyToLeave(t, buf))),
+        latestTime: flex || easternTimeKey(defaultLatestWait(readyToLeave(t, buf))),
       };
     }
     const buf = dest.defaultBufferMinutes;
@@ -32,7 +44,7 @@ function buildFields(dest: Destination, direction: Direction, date: string, time
       date,
       departureTime: time,
       bufferMinutes: buf,
-      earliestTime: easternTimeKey(defaultEarliestLeave(latestLeave(t, buf, dest.driveMinutes))),
+      earliestTime: flex || easternTimeKey(defaultEarliestLeave(latestLeave(t, buf, dest.driveMinutes))),
     };
   } catch {
     return null;
@@ -46,13 +58,21 @@ export default function TripForm({ initialDirection }: { initialDirection?: Dire
   const [destId, setDestId] = useState<string | null>(null);
   const [date, setDate] = useState(() => easternDateKey(new Date()));
   const [time, setTime] = useState("");
+  const [flex, setFlex] = useState("");
+  const [flexTouched, setFlexTouched] = useState(false);
 
   const step = !direction ? 1 : !destId ? 2 : 3;
   const dest = destId ? getDestination(destId)! : null;
-  const fields = dest && direction && time ? buildFields(dest, direction, date, time) : null;
+  // Until the user picks their own time, follow the default for the flight time entered.
+  const effectiveFlex = dest && direction && time ? (flexTouched ? flex : defaultFlex(dest, direction, date, time)) : "";
+  const fields = dest && direction && time ? buildFields(dest, direction, date, time, effectiveFlex) : null;
   const preview = fields ? parseTrip(fields) : null;
 
-  const back = () => (step === 3 ? setDestId(null) : setDirection(null));
+  const back = () => {
+    setFlexTouched(false);
+    if (step === 3) setDestId(null);
+    else setDirection(null);
+  };
 
   return (
     <div className="space-y-6">
@@ -112,6 +132,32 @@ export default function TripForm({ initialDirection }: { initialDirection?: Dire
               <input id="time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} className="field" autoFocus />
             </div>
           </div>
+
+          {time && (
+            <div>
+              <label htmlFor="flex" className="label">
+                {direction === "to" ? "Earliest I'd leave campus" : `Latest I'd wait at ${dest.placePhrase}`}
+              </label>
+              <input
+                id="flex"
+                type="time"
+                required
+                value={effectiveFlex}
+                onChange={(e) => {
+                  setFlexTouched(true);
+                  setFlex(e.target.value);
+                }}
+                className="field"
+              />
+              {!flexTouched && (
+                <p className="mt-1.5 text-xs text-muted">
+                  {direction === "to"
+                    ? "Filled in 2 hours before the latest you can leave. Pick any time you like."
+                    : "Filled in 1 hour after you'd be ready. Pick any time you like."}
+                </p>
+              )}
+            </div>
+          )}
 
           {preview && (
             <p className={preview.ok ? "notice text-base font-semibold" : "error"} aria-live="polite">

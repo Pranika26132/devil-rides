@@ -1,7 +1,7 @@
 // Server-side data loading for rides. RLS decides what each user can see.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { MATCH_SEARCH_HOURS } from "./constants";
+import { CAPACITY_STANDARD, MATCH_SEARCH_HOURS } from "./constants";
 import type { Direction } from "./destinations";
 import { paramsToTrip, parseTrip, type TripFields } from "./trip";
 import type { MemberWindow } from "./matching";
@@ -186,4 +186,14 @@ export async function ensureTrip(supabase: SupabaseClient, userId: string, tripQ
   const { data, error } = await supabase.from("trips").insert(row).select("id").single<{ id: string }>();
   if (error) return { ok: false, error: friendlyDbError(error.message) };
   return { ok: true, tripId: data.id };
+}
+
+/** "3 going" or "5 going · XL needed" */
+export function groupSizeLabel(count: number): string {
+  return `${count} going${count > CAPACITY_STANDARD ? " · XL needed" : ""}`;
+}
+
+/** True if one more person would push the group into an XL. */
+export function nextJoinNeedsXl(count: number): boolean {
+  return count + 1 > CAPACITY_STANDARD && count <= CAPACITY_STANDARD;
 }

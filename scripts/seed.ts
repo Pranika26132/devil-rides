@@ -61,7 +61,6 @@ interface SeedRide {
   destination?: string;
   /** "from" = coming back to Duke. Default "to". */
   direction?: "to" | "from";
-  capacity?: 4 | 6;
   /** Extra riders already in the ride. */
   riders?: { name: string; year: number | null }[];
 }
@@ -71,7 +70,7 @@ interface SeedRide {
 const RIDES: SeedRide[] = [
   { name: "Alex", year: 2027, departure: "10:15", leave: "08:00", riders: [{ name: "Priya", year: 2026 }] },
   { name: "Sam", year: 2028, departure: "09:50", leave: "07:50" },
-  { name: "Jordan", year: 2026, departure: "09:30", leave: "07:30", capacity: 6, riders: [{ name: "Maya", year: 2027 }, { name: "Chris", year: null }] },
+  { name: "Jordan", year: 2026, departure: "09:30", leave: "07:30", riders: [{ name: "Maya", year: 2027 }, { name: "Chris", year: null }] },
   { name: "Taylor", year: 2029, departure: "09:00", leave: "07:00" },
   { name: "Riley", year: 2027, departure: "08:00", leave: "06:00" },
   { name: "Casey", year: 2028, departure: "11:00", leave: "08:30" },
@@ -159,7 +158,7 @@ async function main() {
           destination,
           direction: r.direction ?? "to",
           leave_at: easternToDate(date, r.leave).toISOString(),
-          capacity: r.capacity ?? 4,
+          capacity: 6,
         })
         .select("id")
         .single(),

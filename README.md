@@ -101,7 +101,7 @@ npm run seed              # fake students and rides for tomorrow
 npm run seed -- --clean   # remove them again
 ```
 
-Then add a trip: **Leaving Duke → RDU Airport**, tomorrow, **10:00** flight, and under **Adjust times** set earliest to **8:00**. You'll see every tier: ✅ fits (8:00), 🟡 a little early (7:50, 7:30), 🟠 stretch (7:00, 6:00), ⚠️ cutting it close (8:30). The 8:45 ride is hidden because you'd arrive too late. For return rides, try **Back to Duke ← RDU Airport**, tomorrow, flight lands **15:00**.
+Then add a trip: **Leaving Duke → RDU Airport**, tomorrow, **10:00** flight, earliest **8:00**. You'll see every tier: ✅ fits (8:00), 🟡 a little early (7:50, 7:30), 🟠 stretch (7:00, 6:00), ⚠️ cutting it close (8:30). The 8:45 ride is hidden because you'd arrive too late. For return rides, try **Back to Duke ← RDU Airport**, tomorrow, flight lands **15:00**.
 
 Seed users have emails like `seed.alex.x1y2z@duke.edu`. No emails are sent, and nobody can sign in as them.
 

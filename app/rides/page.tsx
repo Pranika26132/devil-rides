@@ -14,10 +14,12 @@ import {
 } from "@/lib/matching";
 import {
   friendlyDbError,
+  groupSizeLabel,
   loadCandidateRides,
   loadPublicRides,
   loadRide,
   memberWindows,
+  nextJoinNeedsXl,
   type RideWithMembers,
 } from "@/lib/rides";
 import { formatDate, formatDuration, formatTime } from "@/lib/time";
@@ -143,7 +145,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
       {myRide && (
         <Link href={`/rides/${myRide.id}`} className="card block border-duke bg-duke-50">
           <p className="font-bold text-duke-navy">
-            You&apos;re in the {formatTime(new Date(myRide.leave_at))} ride ({myRide.members.length}/{myRide.capacity})
+            You&apos;re in the {formatTime(new Date(myRide.leave_at))} ride ({groupSizeLabel(myRide.members.length)})
           </p>
           <p className="text-sm text-duke">See who&apos;s going →</p>
         </Link>
@@ -164,7 +166,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
                   <p className="text-2xl font-extrabold text-duke-navy">{formatTime(ride.leaveAt)}</p>
                   <p className={`text-sm font-semibold ${badge.className}`}>{badge.text}</p>
                   <p className="text-sm text-muted">
-                    {count}/{ride.capacity} going{ride.capacity === 6 && " · XL"}
+                    {groupSizeLabel(count)}
                     {!full && <> · ≈ ${splitFare(dest.fare.maxTotal, count + 1)} each</>}
                   </p>
                 </div>
@@ -187,7 +189,6 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
           back={back}
           highlight={ranked.length === 0 || (!!user && !!intent?.startsWith("post"))}
           empty={ranked.length === 0}
-          defaultXl={intent === "post-xl"}
         />
       )}
 
@@ -218,6 +219,9 @@ function JoinButton({
   if (wouldConflict(memberWindows(r.ride), me)) {
     confirm = `${strip(confirm)}Your times don't overlap with everyone already in this ride, so you'll need to agree on a time. Join anyway?`;
   }
+  if (nextJoinNeedsXl(r.ride.members.length)) {
+    confirm = `${strip(confirm)}You'd be person #${r.ride.members.length + 1}, so the group will need an XL (a bigger car that costs a bit more). Join anyway?`;
+  }
   if (inOtherRide) confirm = `${strip(confirm)}You'll leave the ride you're in now. Continue?`;
   return (
     <form action={joinRide}>
@@ -237,29 +241,17 @@ function PostRide({
   back,
   highlight,
   empty,
-  defaultXl,
 }: {
   tripQuery: string;
   back: string;
   highlight: boolean;
   empty: boolean;
-  defaultXl: boolean;
 }) {
   return (
     <form action={postRide} className={`card space-y-3 ${highlight ? "border-duke bg-duke-50" : ""}`}>
       <input type="hidden" name="trip" value={tripQuery} />
       <input type="hidden" name="back" value={back} />
       <p className="font-bold text-duke-navy">{empty ? "Post your time so others can join you" : "None of these work? Post your time."}</p>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="chip">
-          <input type="radio" name="capacity" value="4" defaultChecked={!defaultXl} className="sr-only" />
-          Regular · 4
-        </label>
-        <label className="chip">
-          <input type="radio" name="capacity" value="6" defaultChecked={defaultXl} className="sr-only" />
-          XL · 6
-        </label>
-      </div>
       <ConfirmButton className="btn-primary w-full" pendingText="Posting…">
         Post my ride
       </ConfirmButton>

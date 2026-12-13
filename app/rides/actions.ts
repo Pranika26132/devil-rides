@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile, safeNext } from "@/lib/auth";
+import { CAPACITY_XL } from "@/lib/constants";
 import { ensureTrip, friendlyDbError } from "@/lib/rides";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -45,11 +46,11 @@ export async function joinRide(fd: FormData) {
 
 export async function postRide(fd: FormData) {
   const tripQuery = str(fd, "trip");
-  const capacity = Number(str(fd, "capacity")) === 6 ? 6 : 4;
-  const { supabase, user } = await requireProfile(intentUrl(tripQuery, capacity === 6 ? "post-xl" : "post"));
+  // No car size to pick: rides take up to 6 and the group books an XL if it gets past 4.
+  const { supabase, user } = await requireProfile(intentUrl(tripQuery, "post"));
   const t = await ensureTrip(supabase, user.id, tripQuery);
   if (!t.ok) redirect(back(fd, "/trip/new", { error: t.error }));
-  const { data, error } = await supabase.rpc("create_ride", { p_trip_id: t.tripId, p_capacity: capacity });
+  const { data, error } = await supabase.rpc("create_ride", { p_trip_id: t.tripId, p_capacity: CAPACITY_XL });
   if (error) redirect(back(fd, "/my", { error: friendlyDbError(error.message) }));
   revalidatePath("/my");
   redirect(`/rides/${data}?posted=1`);

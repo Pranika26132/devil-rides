@@ -15,7 +15,10 @@ export const DEFAULT_RETURN_WAIT_MINUTES = 60;
 /** How far apart (in hours) a ride and a trip can be and still be listed together. */
 export const MATCH_SEARCH_HOURS = 24;
 
-/** Car sizes. */
+/**
+ * Car sizes. Every ride holds up to CAPACITY_XL people; once it has more than
+ * CAPACITY_STANDARD, the group needs to book an XL.
+ */
 export const CAPACITY_STANDARD = 4;
 export const CAPACITY_XL = 6;
 

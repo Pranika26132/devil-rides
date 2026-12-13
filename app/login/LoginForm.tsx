@@ -76,7 +76,7 @@ function Inner({ next, initialError, onRestart }: Props & { onRestart: () => voi
         <p>{sendState.message}</p>
         <p>
           Tap the link in it <strong>in this same browser</strong> to finish signing in. It can take a minute. Check
-          spam or quarantine if you don&apos;t see it.
+          spam if you don&apos;t see it.
         </p>
       </div>
       {/* Only used if the email template includes a code (needs custom SMTP in Supabase). */}

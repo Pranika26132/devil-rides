@@ -1,4 +1,5 @@
 import type { Destination, Direction } from "@/lib/destinations";
+import { CAPACITY_STANDARD } from "@/lib/constants";
 import { splitFare } from "@/lib/matching";
 
 /**
@@ -34,6 +35,9 @@ export default function FareEstimate({
         </p>
       ) : (
         canAddOne && <p className="mt-0.5">With one more person: ≈ ${splitFare(maxTotal, 2)} each.</p>
+      )}
+      {people > CAPACITY_STANDARD && (
+        <p className="mt-0.5 font-medium text-amber-800">With {people} people you&apos;ll need an XL, which costs more than this.</p>
       )}
       <p className="mt-0.5 text-xs text-muted">Estimate only. Check the apps for the real price.</p>
     </div>
