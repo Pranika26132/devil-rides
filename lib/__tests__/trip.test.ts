@@ -110,12 +110,22 @@ describe("earliest + latest leave times (going out)", () => {
     expect(r.ok && [formatTime(r.window.earliest), formatTime(r.window.latest)]).toEqual(["7:00am", "8:15am"]);
   });
 
-  it("rejects a latest time too close to the flight", async () => {
+  it("lets you leave as late as you like, as long as it's before the flight", async () => {
     const { bufferFromLatestLeave } = await import("../trip");
-    const buf = bufferFromLatestLeave("rdu", "2026-12-14", "10:00", "09:00")!;
-    const r = parseTrip({ ...base, bufferMinutes: buf, earliestTime: "08:00" }, now);
-    expect(r.ok).toBe(false);
-    expect(!r.ok && r.error).toMatch(/too late.*8:35am/);
+    for (const late of ["09:00", "09:45"]) {
+      const buf = bufferFromLatestLeave("rdu", "2026-12-14", "10:00", late)!;
+      const r = parseTrip({ ...base, bufferMinutes: buf, earliestTime: "08:00" }, now);
+      expect(r.ok && formatTime(r.window.latest)).toBe(late === "09:00" ? "9:00am" : "9:45am");
+    }
+  });
+
+  it("rejects a latest time after the flight leaves", async () => {
+    const { bufferFromLatestLeave } = await import("../trip");
+    for (const [time, late] of [["10:00", "10:30"], ["20:00", "21:00"]]) {
+      const buf = bufferFromLatestLeave("rdu", "2026-12-14", time, late)!;
+      const r = parseTrip({ ...base, departureTime: time, bufferMinutes: buf, earliestTime: "08:00" }, now);
+      expect(!r.ok && r.error).toMatch(/after your flight leaves/);
+    }
   });
 
   it("rejects an earliest time after the latest", async () => {

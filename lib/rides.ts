@@ -165,7 +165,9 @@ export async function ensureTrip(supabase: SupabaseClient, userId: string, tripQ
     destination: fields.destination,
     direction: fields.direction,
     departure_at: parsed.departure.toISOString(),
-    buffer_min: parsed.bufferMinutes,
+    // The real times are earliest_leave/latest_leave; buffer_min is informational
+    // and the database only allows 0–360, so keep it in range.
+    buffer_min: Math.min(360, Math.max(0, Math.round(parsed.bufferMinutes))),
     earliest_leave: parsed.window.earliest.toISOString(),
     latest_leave: parsed.window.latest.toISOString(),
   };

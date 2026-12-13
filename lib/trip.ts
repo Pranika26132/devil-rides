@@ -2,7 +2,7 @@
 
 import { getDestination, type Direction } from "./destinations";
 import { computeReturnWindow, computeWindow, latestLeave, readyToLeave, type Window } from "./matching";
-import { addMinutes, easternDateKey, easternTimeKey, easternToDate, formatTime, MINUTE, minutesBetween } from "./time";
+import { addMinutes, easternDateKey, easternTimeKey, easternToDate, MINUTE, minutesBetween } from "./time";
 
 /**
  * The form asks for "earliest I'd leave" as a clock time. Put it on the same
@@ -39,8 +39,10 @@ export function resolveLatest(earliest: Date, timeStr: string): Date | null {
 export function resolveLatestLeave(departure: Date, timeStr: string): Date | null {
   const sameDay = easternToDate(easternDateKey(departure), timeStr);
   if (sameDay < departure) return sameDay;
+  // Night before an early flight (e.g. 6:00am flight, 11:30pm). Otherwise it
+  // really is after the departure, which parseTrip reports.
   const dayBefore = easternToDate(easternDateKey(addMinutes(sameDay, -24 * 60)), timeStr);
-  return departure.getTime() - dayBefore.getTime() <= 24 * 60 * MINUTE ? dayBefore : null;
+  return departure.getTime() - dayBefore.getTime() <= 12 * 60 * MINUTE ? dayBefore : sameDay;
 }
 
 /**
@@ -93,17 +95,14 @@ export function parseTrip(f: TripFields, now: Date = new Date()): ParsedTrip {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return { ok: false, error: "Pick a date." };
   if (!/^\d{2}:\d{2}$/.test(f.departureTime)) return { ok: false, error: `Enter your ${dest.departureNoun} time.` };
   const departure = easternToDate(f.date, f.departureTime);
-  if (f.direction !== "from" && Number.isFinite(f.bufferMinutes)) {
-    // Going out, the buffer comes from "latest I'd leave campus".
-    if (f.bufferMinutes < dest.minArrivalBeforeDepartureMinutes) {
-      const deadline = latestLeave(departure, dest.minArrivalBeforeDepartureMinutes, dest.driveMinutes);
-      return { ok: false, error: `That's too late to make your ${dest.departureNoun}. Leave campus by ${formatTime(deadline)} at the latest.` };
+  if (f.direction !== "from") {
+    // Going out, the buffer comes from "latest I'd leave campus". Your call how
+    // early to get there; only a time after the departure itself is rejected.
+    if (!Number.isFinite(f.bufferMinutes)) return { ok: false, error: "Enter the latest you'd leave." };
+    if (f.bufferMinutes + dest.driveMinutes <= 0) {
+      return { ok: false, error: `Your latest time is after your ${dest.departureNoun} leaves. Pick an earlier time.` };
     }
-    if (f.bufferMinutes > 360) {
-      return { ok: false, error: `Your latest time is more than 6 hours before your ${dest.departureNoun}. Pick a later time.` };
-    }
-  }
-  if (!Number.isFinite(f.bufferMinutes) || f.bufferMinutes < 0 || f.bufferMinutes > 360) {
+  } else if (!Number.isFinite(f.bufferMinutes) || f.bufferMinutes < 0 || f.bufferMinutes > 360) {
     return { ok: false, error: "That buffer doesn't look right." };
   }
 
@@ -194,6 +193,11 @@ export function tripRowToFields(t: {
     earliestTime: t.direction === "to" ? easternTimeKey(new Date(t.earliest_leave)) : "",
     bufferMinutes: t.buffer_min,
   };
+  const dest = getDestination(t.destination);
+  if (t.direction === "to" && dest) {
+    // Exact, even when the stored buffer_min was clamped.
+    f.bufferMinutes = minutesBetween(new Date(t.latest_leave), dep) - dest.driveMinutes;
+  }
   if (t.direction === "from") f.latestTime = easternTimeKey(new Date(t.latest_leave));
   return f;
 }
