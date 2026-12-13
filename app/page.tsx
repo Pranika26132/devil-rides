@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ChevronRight, PlaneLanding, PlaneTakeoff } from "lucide-react";
-import SearchCard from "@/components/SearchCard";
 import { RideTime, RouteLabel } from "@/components/ride-bits";
 import { APP_NAME } from "@/lib/config";
 import { PUBLIC_COUNTER_MIN } from "@/lib/constants";
@@ -48,35 +47,28 @@ export default async function Home() {
   return (
     <div className="space-y-10">
       <section className="bleed -mt-6 bg-navy text-on-navy">
-        <div className="mx-auto max-w-4xl px-4 pt-10 pb-8 text-center sm:pt-14 sm:pb-10">
+        <div className="mx-auto max-w-4xl px-4 pt-10 pb-10 text-center sm:pt-14 sm:pb-14">
           <h1 className="headline text-[2.6rem] leading-tight sm:text-5xl">{APP_NAME}</h1>
           <p className="mx-auto mt-2 max-w-[34ch] text-lg font-semibold sm:max-w-none sm:text-xl">
             Split rides to RDU, Amtrak and the bus station with Duke students.
           </p>
-          <div className="mt-7 text-left">
-            <SearchCard />
+          <div className="mx-auto mt-8 grid max-w-3xl gap-3 text-left sm:grid-cols-2">
+            <StartCard
+              href="/trip/new?dir=to"
+              icon={<PlaneTakeoff className="size-6" strokeWidth={1.9} />}
+              title="Leaving Duke"
+              sub="To RDU, Amtrak or the bus station"
+              tone="amber"
+            />
+            <StartCard
+              href="/trip/new?dir=from"
+              icon={<PlaneLanding className="size-6" strokeWidth={1.9} />}
+              title="Back to Duke"
+              sub="From RDU, Amtrak or the bus station"
+              tone="white"
+            />
           </div>
-          <Link href="/trip/new" className="mt-5 inline-block font-serif text-lg text-on-navy underline underline-offset-4 hover:text-white/80">
-            Post a ride
-          </Link>
         </div>
-      </section>
-
-      <section className="grid gap-3 sm:grid-cols-2" aria-label="Start a trip">
-        <StartCard
-          href="/trip/new?dir=to"
-          icon={<PlaneTakeoff className="size-6" strokeWidth={1.9} />}
-          title="Leaving Duke"
-          sub="To RDU, Amtrak or the bus station"
-          tone="amber"
-        />
-        <StartCard
-          href="/trip/new?dir=from"
-          icon={<PlaneLanding className="size-6" strokeWidth={1.9} />}
-          title="Back to Duke"
-          sub="From RDU, Amtrak or the bus station"
-          tone="blue"
-        />
       </section>
 
       <section aria-labelledby="upcoming" className="space-y-4">
@@ -134,12 +126,12 @@ function StartCard({
   icon: React.ReactNode;
   title: string;
   sub: string;
-  tone: "amber" | "blue";
+  tone: "amber" | "white";
 }) {
   const styles =
     tone === "amber"
       ? { card: "bg-amber text-navy hover:bg-amber-hover", tile: "bg-navy/10", sub: "text-navy/80" }
-      : { card: "bg-navy-50 text-navy hover:bg-[#e2e9f7]", tile: "bg-navy/10", sub: "text-navy/75" };
+      : { card: "bg-white text-navy hover:bg-navy-50", tile: "bg-navy/10", sub: "text-navy/75" };
   return (
     <Link href={href} className={`group flex items-center gap-4 rounded-lg p-5 transition-colors ${styles.card}`}>
       <span className={`grid size-12 shrink-0 place-items-center rounded-md ${styles.tile}`} aria-hidden>
