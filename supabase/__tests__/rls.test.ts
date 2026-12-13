@@ -179,6 +179,22 @@ describe("privacy and rides", () => {
     expect(rows.find((r) => r.id === rideId)?.member_count).toBe(2);
   });
 
+  it("upcoming list: first names only, filtered, past rides gone", async () => {
+    const rows = await as<Record<string, unknown>>("anon", "select * from public.public_upcoming_rides()");
+    const mine = rows.find((r) => r.id === rideId);
+    expect(mine).toBeDefined();
+    expect(Object.keys(mine!).sort()).toEqual(
+      ["capacity", "destination", "direction", "first_names", "id", "leave_at", "member_count"],
+    );
+    expect(mine!.first_names).toEqual(["alex", "sam"]);
+    expect(await as("anon", "select * from public.public_upcoming_rides('amtrak') where id = $1", [rideId])).toHaveLength(0);
+    // Move the ride into the past: it disappears.
+    const before = (await db.query<{ leave_at: string }>("select leave_at from public.rides where id = $1", [rideId])).rows[0].leave_at;
+    await db.exec(`update public.rides set leave_at = now() - interval '1 minute' where id = '${rideId}'`);
+    expect(await as("anon", "select * from public.public_upcoming_rides() where id = $1", [rideId])).toHaveLength(0);
+    await db.query("update public.rides set leave_at = $1 where id = $2", [before, rideId]);
+  });
+
   it("interest is visible to the interested user and the creator only", async () => {
     await as("jo", "select public.express_interest($1, $2)", [rideId, joTrip]);
     expect(await as("alex", "select user_id from public.ride_interest where ride_id = $1", [rideId])).toHaveLength(1);

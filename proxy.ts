@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 // Pages anyone can open without signing in. Browsing rides is open;
 // signing in is only needed to join, post, or see who's in a ride.
-const PUBLIC_EXACT = ["/", "/login", "/trip/new", "/rides", "/opengraph-image", "/twitter-image"];
+const PUBLIC_EXACT = ["/", "/login", "/trip/new", "/rides", "/rides/all", "/opengraph-image", "/twitter-image"];
 const PUBLIC_PREFIX = ["/auth/"];
 
 function isPublic(pathname: string) {

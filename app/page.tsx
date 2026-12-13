@@ -1,49 +1,24 @@
 import Link from "next/link";
 import { ChevronRight, PlaneLanding, PlaneTakeoff } from "lucide-react";
-import { RideTime, RouteLabel } from "@/components/ride-bits";
+import UpcomingRideCard from "@/components/UpcomingRideCard";
 import { APP_NAME } from "@/lib/config";
 import { PUBLIC_COUNTER_MIN } from "@/lib/constants";
-import { DESTINATIONS, type Destination, type Direction } from "@/lib/destinations";
-import { groupSizeLabel } from "@/lib/rides";
 import { createClient } from "@/lib/supabase/server";
-import { easternDateKey, formatDate } from "@/lib/time";
+import { HOME_LIMIT, loadUpcomingRides, type UpcomingRide } from "@/lib/upcoming";
 
-type UpcomingRide = { id: string; leaveAt: Date; count: number; capacity: number; dest: Destination; direction: Direction };
-
-/** Open rides (both directions, every destination) leaving in the next 48 hours. */
-async function loadUpcoming(): Promise<{ rides: UpcomingRide[]; count: number | null }> {
+/** Every upcoming open ride (both directions, every destination), soonest first. */
+async function loadHome(): Promise<{ rides: UpcomingRide[]; total: number; count: number | null; failed: boolean }> {
   try {
     const supabase = await createClient();
-    const now = new Date();
-    const until = new Date(now.getTime() + 48 * 3600_000);
-    const combos = DESTINATIONS.flatMap((dest) => (["to", "from"] as const).map((direction) => ({ dest, direction })));
-    const [countRes, ...lists] = await Promise.all([
-      supabase.rpc("public_user_count"),
-      ...combos.map(({ dest, direction }) =>
-        supabase.rpc("public_rides", {
-          p_destination: dest.id,
-          p_from: now.toISOString(),
-          p_to: until.toISOString(),
-          p_direction: direction,
-        }),
-      ),
-    ]);
-    const rides = lists
-      .flatMap((res, i) =>
-        ((res.data ?? []) as { id: string; leave_at: string; member_count: number; capacity: number }[])
-          .filter((r) => r.member_count < r.capacity)
-          .map((r) => ({ id: r.id, leaveAt: new Date(r.leave_at), count: r.member_count, capacity: r.capacity, ...combos[i] })),
-      )
-      .sort((a, b) => a.leaveAt.getTime() - b.leaveAt.getTime())
-      .slice(0, 6);
-    return { rides, count: countRes.error ? null : Number(countRes.data) };
+    const [all, countRes] = await Promise.all([loadUpcomingRides(supabase), supabase.rpc("public_user_count")]);
+    return { rides: all.slice(0, HOME_LIMIT), total: all.length, count: countRes.error ? null : Number(countRes.data), failed: false };
   } catch {
-    return { rides: [], count: null };
+    return { rides: [], total: 0, count: null, failed: true };
   }
 }
 
 export default async function Home() {
-  const { rides, count } = await loadUpcoming();
+  const { rides, total, count, failed } = await loadHome();
   return (
     <div className="space-y-10">
       <section className="bleed -mt-6 bg-navy text-on-navy">
@@ -75,36 +50,26 @@ export default async function Home() {
         <h2 id="upcoming" className="border-b border-line pb-3 text-xl font-semibold">
           Upcoming Rides
         </h2>
-        {rides.length === 0 ? (
+        {failed ? (
+          <p className="rounded-lg border border-line bg-white p-5">Couldn&apos;t load rides right now. Refresh to try again.</p>
+        ) : rides.length === 0 ? (
           <div className="rounded-lg bg-navy p-5 text-on-navy">
-            <p className="text-lg font-semibold">No rides posted for the next two days yet.</p>
+            <p className="text-lg font-semibold">No upcoming rides yet.</p>
             <p className="mt-1 text-on-navy-muted">Add your trip and post a ride. Others will see it here.</p>
           </div>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {rides.map((r) => (
-              <li key={r.id}>
-                <Link
-                  href={`/trip/new?dir=${r.direction}&dest=${r.dest.id}&date=${easternDateKey(r.leaveAt)}`}
-                  className="group block rounded-lg bg-navy p-5 text-on-navy transition-colors hover:bg-navy-2"
-                >
-                  <p className="text-sm text-on-navy-muted">
-                    <RouteLabel destination={r.dest} direction={r.direction} /> · {formatDate(r.leaveAt)}
-                  </p>
-                  <RideTime date={r.leaveAt} className="mt-1 block text-4xl font-semibold tracking-[-0.01em]" />
-                  <div className="mt-3 flex items-center justify-between gap-3 text-sm">
-                    <span className="text-on-navy-muted">
-                      {groupSizeLabel(r.count)} · {r.capacity - r.count} {r.capacity - r.count === 1 ? "seat" : "seats"} left
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-semibold text-amber">
-                      Join
-                      <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
-                    </span>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {rides.map((r) => (
+                <li key={r.id}>
+                  <UpcomingRideCard ride={r} />
+                </li>
+              ))}
+            </ul>
+            <Link href="/rides/all" className="inline-flex items-center gap-1 font-semibold text-navy underline-offset-2 hover:underline">
+              See all rides{total > rides.length && <> ({total})</>} →
+            </Link>
+          </>
         )}
         <p className="text-sm text-muted">
           Duke email required to join. Anyone can browse.
