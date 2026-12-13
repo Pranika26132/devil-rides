@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronRight, SlidersHorizontal } from "lucide-react";
+import { BoardTime, RouteCode, StatusChip } from "@/components/board";
 import ConfirmButton from "@/components/ConfirmButton";
 import Flash from "@/components/Flash";
 import { getSessionUser } from "@/lib/auth";
 import { getDestination, type Destination, type Direction } from "@/lib/destinations";
 import {
+  boardStatus,
   describeWindow,
   joinConfirmMessage,
   rankRides,
@@ -22,31 +25,13 @@ import {
   nextJoinNeedsXl,
   type RideWithMembers,
 } from "@/lib/rides";
-import { formatDate, formatDuration, formatTime } from "@/lib/time";
+import { formatDate, formatTime } from "@/lib/time";
 import { paramsToTrip, parseTrip, tripToParams, type TripFields } from "@/lib/trip";
 import { joinRide, postRide } from "./actions";
 
 export const metadata: Metadata = { title: "Rides" };
 
 type Ranked = RankedRide<RideWithMembers & { leaveAt: Date }>;
-
-/** Short fit badge for a ride card. */
-function fitBadge(r: Ranked, direction: Direction): { text: string; className: string } {
-  const off = formatDuration(r.minutesOff);
-  switch (r.tier) {
-    case "fits":
-      return { text: "✅ Fits your time", className: "text-emerald-700" };
-    case "early":
-      return { text: `🟡 ${off} ${direction === "to" ? "earlier" : "later"}`, className: "text-amber-700" };
-    case "stretch":
-      return { text: `🟠 ${off} ${direction === "to" ? "earlier" : "later"}`, className: "text-orange-700" };
-    case "close":
-      return {
-        text: direction === "to" ? "⚠️ Cutting it close" : "⚠️ Leaves before you're ready",
-        className: "text-red-700",
-      };
-  }
-}
 
 export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
   const sp = await searchParams;
@@ -117,7 +102,6 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
     },
   );
   const me = { userId: user?.id ?? "me", name: "You", ...window };
-  const route = direction === "from" ? `${dest.shortName} → Duke` : `Duke → ${dest.shortName}`;
 
   // Coming back from sign-in: finish what they tapped.
   const intent = typeof sp.intent === "string" ? sp.intent : null;
@@ -125,63 +109,92 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-sm font-semibold text-duke">
-          {route} · {formatDate(departure)}
-        </p>
-        <h1 className="mt-1 text-2xl font-extrabold text-duke-navy">{describeWindow(window, direction, dest.placePhrase)}</h1>
+      <header className="space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <RouteCode destination={dest} direction={direction} className="text-sm text-navy" />
+          <span className="data text-sm text-muted">{formatDate(departure).toUpperCase()}</span>
+        </div>
+        <h1 className="text-[1.6rem] font-extrabold leading-tight tracking-[-0.02em] text-navy text-balance">
+          {describeWindow(window, direction, dest.placePhrase)}
+        </h1>
         <AdjustTimes fields={fields} dest={dest} />
-      </div>
+      </header>
 
       <Flash sp={sp} />
 
       {user && intentRide && !myRide && (
-        <div className="card space-y-3 border-duke bg-duke-50">
-          <p className="font-bold text-duke-navy">You&apos;re signed in. Join the {formatTime(intentRide.ride.leaveAt)} ride?</p>
-          <JoinButton r={intentRide} tripQuery={tripQuery} back={back} inOtherRide={false} me={me} dest={dest} direction={direction} />
+        <div className="card space-y-3 border-amber">
+          <p className="font-bold text-navy">You&apos;re signed in. Join the {formatTime(intentRide.ride.leaveAt)} ride?</p>
+          <JoinButton r={intentRide} tripQuery={tripQuery} back={back} inOtherRide={false} me={me} dest={dest} direction={direction} onPaper />
         </div>
       )}
 
       {myRide && (
-        <Link href={`/rides/${myRide.id}`} className="card block border-duke bg-duke-50">
-          <p className="font-bold text-duke-navy">
-            You&apos;re in the {formatTime(new Date(myRide.leave_at))} ride ({groupSizeLabel(myRide.members.length)})
-          </p>
-          <p className="text-sm text-duke">See who&apos;s going →</p>
+        <Link
+          href={`/rides/${myRide.id}`}
+          className="group flex items-center gap-3 rounded-[14px] border border-amber bg-sheet p-4 transition-colors hover:bg-white"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold text-navy">
+              You&apos;re in the {formatTime(new Date(myRide.leave_at))} ride
+            </span>
+            <span className="block text-sm text-muted">{groupSizeLabel(myRide.members.length)} · see who&apos;s going</span>
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-navy transition-transform group-hover:translate-x-0.5" aria-hidden />
         </Link>
       )}
 
-      {ranked.length === 0 ? (
-        <p className="text-center text-muted">No rides yet. Be the first!</p>
-      ) : (
-        <ul className="space-y-3">
-          {ranked.map((r) => {
-            const ride = r.ride;
-            const count = ride.members.length;
-            const full = count >= ride.capacity;
-            const badge = fitBadge(r, direction);
-            return (
-              <li key={ride.id} className="card flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-2xl font-extrabold text-duke-navy">{formatTime(ride.leaveAt)}</p>
-                  <p className={`text-sm font-semibold ${badge.className}`}>{badge.text}</p>
-                  <p className="text-sm text-muted">
-                    {groupSizeLabel(count)}
-                    {!full && <> · ≈ ${splitFare(dest.fare.maxTotal, count + 1)} each</>}
-                  </p>
-                </div>
-                {full ? (
-                  <span className="shrink-0 text-sm font-semibold text-muted">Full</span>
-                ) : (
-                  <div className="w-28 shrink-0">
-                    <JoinButton r={r} tripQuery={tripQuery} back={back} inOtherRide={!!myRide} me={me} dest={dest} direction={direction} />
+      <section className="board" aria-labelledby="board-title">
+        <div className="flex items-center justify-between border-b border-navy-line px-4 py-3">
+          <h2 id="board-title" className="data text-xs font-semibold tracking-[0.12em] text-amber">
+            {direction === "from" ? "RIDES BACK TO DUKE" : "DEPARTURES"}
+          </h2>
+          <span className="data text-xs text-board-muted">
+            {ranked.length} {ranked.length === 1 ? "RIDE" : "RIDES"}
+          </span>
+        </div>
+        {ranked.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-board-muted">
+            No rides around your time yet. Post yours below and others will find it.
+          </p>
+        ) : (
+          <ul className="divide-y divide-navy-line">
+            {ranked.map((r, i) => {
+              const ride = r.ride;
+              const count = ride.members.length;
+              const full = count >= ride.capacity;
+              const status = boardStatus(r.tier, r.minutesOff, direction);
+              return (
+                <li
+                  key={ride.id}
+                  className="board-row grid grid-cols-[6.5rem_1fr_auto] items-center gap-x-3 px-4 py-3.5"
+                  style={{ "--i": i } as React.CSSProperties}
+                >
+                  <BoardTime date={ride.leaveAt} className="justify-end text-[1.5rem] leading-none" />
+                  <div className="min-w-0 space-y-1.5">
+                    {full ? <StatusChip tone="full">FULL</StatusChip> : <StatusChip tone={status.tone}>{status.label}</StatusChip>}
+                    <p className="text-xs leading-snug text-board-muted">
+                      {groupSizeLabel(count)}
+                      {!full && (
+                        <>
+                          {" · "}
+                          <span className="data text-board">≈${splitFare(dest.fare.maxTotal, count + 1)}</span> each
+                        </>
+                      )}
+                    </p>
+                    {(r.tier === "stretch" || r.tier === "close") && <p className="text-xs leading-snug text-board-muted">{r.label}</p>}
                   </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  {!full && (
+                    <div className="w-[4.75rem]">
+                      <JoinButton r={r} tripQuery={tripQuery} back={back} inOtherRide={!!myRide} me={me} dest={dest} direction={direction} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       {!myRide && !intentRide && (
         <PostRide
@@ -205,6 +218,7 @@ function JoinButton({
   me,
   dest,
   direction,
+  onPaper = false,
 }: {
   r: Ranked;
   tripQuery: string;
@@ -213,7 +227,9 @@ function JoinButton({
   me: { userId: string; name: string; earliest: Date; latest: Date };
   dest: Destination;
   direction: Direction;
+  onPaper?: boolean;
 }) {
+  const strong = onPaper || r.tier === "fits" || r.tier === "early";
   const strip = (s: string | null) => (s ? s.replace(/ Join anyway\?$/, "") + " " : "");
   let confirm = joinConfirmMessage(r, dest.departureNoun, direction);
   if (wouldConflict(memberWindows(r.ride), me)) {
@@ -229,7 +245,11 @@ function JoinButton({
       <input type="hidden" name="trip" value={tripQuery} />
       <input type="hidden" name="back" value={back} />
       {inOtherRide && <input type="hidden" name="leave_current" value="1" />}
-      <ConfirmButton className="btn-primary w-full" message={confirm ?? undefined} pendingText="…">
+      <ConfirmButton
+        className={`${strong ? "btn-primary" : "btn-board"} min-h-11 w-full px-3 text-sm`}
+        message={confirm ?? undefined}
+        pendingText="…"
+      >
         Join
       </ConfirmButton>
     </form>
@@ -248,10 +268,13 @@ function PostRide({
   empty: boolean;
 }) {
   return (
-    <form action={postRide} className={`card space-y-3 ${highlight ? "border-duke bg-duke-50" : ""}`}>
+    <form action={postRide} className={`card space-y-3 ${highlight ? "border-amber" : ""}`}>
       <input type="hidden" name="trip" value={tripQuery} />
       <input type="hidden" name="back" value={back} />
-      <p className="font-bold text-duke-navy">{empty ? "Post your time so others can join you" : "None of these work? Post your time."}</p>
+      <div>
+        <p className="font-bold text-navy">{empty ? "Post your time so others can join you" : "None of these work? Post your time."}</p>
+        <p className="mt-0.5 text-sm text-muted">It goes on the board for anyone with a trip around then.</p>
+      </div>
       <ConfirmButton className="btn-primary w-full" pendingText="Posting…">
         Post my ride
       </ConfirmButton>
@@ -264,8 +287,11 @@ function AdjustTimes({ fields, dest }: { fields: TripFields; dest: Destination }
   const out = fields.direction === "to";
   const options = out ? dest.bufferOptions : dest.returnBufferOptions;
   return (
-    <details className="mt-1 text-sm">
-      <summary className="cursor-pointer select-none text-duke underline-offset-2 hover:underline">Adjust times</summary>
+    <details className="group text-sm">
+      <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1.5 font-semibold text-navy select-none hover:underline [&::-webkit-details-marker]:hidden">
+        <SlidersHorizontal className="size-4" strokeWidth={2} aria-hidden />
+        Adjust times
+      </summary>
       <form action="/rides" method="get" className="card mt-2 space-y-3">
         {!out && <input type="hidden" name="dir" value="from" />}
         <input type="hidden" name="dest" value={fields.destination} />

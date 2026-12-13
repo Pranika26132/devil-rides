@@ -75,6 +75,13 @@ export function formatTime(date: Date): string {
   return `${h12}:${String(p.minute).padStart(2, "0")}${suffix}`;
 }
 
+/** Split for the departure board: { hm: "8:05", ap: "AM" }. */
+export function boardTime(date: Date): { hm: string; ap: string } {
+  const p = easternParts(date);
+  const h12 = p.hour % 12 === 0 ? 12 : p.hour % 12;
+  return { hm: `${h12}:${String(p.minute).padStart(2, "0")}`, ap: p.hour < 12 ? "AM" : "PM" };
+}
+
 /** "Sun, Dec 14" */
 export function formatDate(date: Date): string {
   return new Intl.DateTimeFormat("en-US", {

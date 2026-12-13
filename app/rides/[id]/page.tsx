@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Mail, MessageSquareText } from "lucide-react";
+import { BoardTime, RouteCode, StatusChip } from "@/components/board";
 import ConfirmButton from "@/components/ConfirmButton";
 import FareEstimate from "@/components/FareEstimate";
 import Flash from "@/components/Flash";
@@ -10,11 +12,14 @@ import { requireProfile } from "@/lib/auth";
 import { getDestination } from "@/lib/destinations";
 import { groupWindow } from "@/lib/matching";
 import { groupSizeLabel, loadRide, memberWindows, nextJoinNeedsXl } from "@/lib/rides";
-import { formatDate, formatTime, isPastEasternDate } from "@/lib/time";
+import { formatDate, isPastEasternDate } from "@/lib/time";
 import { type ContactMethod, type Trip } from "@/lib/types";
 import { joinRide, leaveRide } from "../actions";
 
 export const metadata: Metadata = { title: "Ride" };
+
+const CONTACT =
+  "inline-flex min-h-10 max-w-full items-center gap-2 rounded-[8px] border border-navy/20 px-3 font-semibold text-navy transition-colors hover:border-navy/40 hover:bg-navy/5";
 
 export default async function RidePage({ params, searchParams }: PageProps<"/rides/[id]">) {
   const { id } = await params;
@@ -32,19 +37,30 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
   const expired = isPastEasternDate(leaveAt);
   const count = ride.members.length;
   const full = count >= ride.capacity;
-  const route = dest ? (direction === "from" ? `${dest.shortName} → Duke` : `Duke → ${dest.shortName}`) : ride.destination;
 
   const header = (
-    <div>
-      <p className="text-sm font-semibold text-duke">
-        {route} · {formatDate(leaveAt)}
-        {expired && " · Past"}
-      </p>
-      <h1 className="mt-1 text-3xl font-extrabold text-duke-navy">Leaves {formatTime(leaveAt)}</h1>
-      <p className="mt-1 text-sm text-muted">
-        {groupSizeLabel(count)}
-      </p>
-    </div>
+    <section className="board px-4 pt-3 pb-4" aria-label="Ride">
+      <div className="flex items-center justify-between gap-3 border-b border-navy-line pb-3">
+        {dest ? (
+          <RouteCode destination={dest} direction={direction} className="text-sm text-amber" />
+        ) : (
+          <span className="data text-sm text-amber">{ride.destination.toUpperCase()}</span>
+        )}
+        <span className="data text-xs text-board-muted">{formatDate(leaveAt).toUpperCase()}</span>
+      </div>
+      <div className="flex items-end justify-between gap-3 pt-4">
+        <div>
+          <p className="data text-[0.7rem] tracking-[0.12em] text-board-muted">LEAVES</p>
+          <h1>
+            <BoardTime date={leaveAt} className="text-[2.6rem] leading-none" />
+          </h1>
+        </div>
+        <div className="space-y-1.5 pb-1 text-right">
+          {expired ? <StatusChip tone="far">PAST</StatusChip> : full ? <StatusChip tone="far">FULL</StatusChip> : isMember ? <StatusChip tone="fits">YOU&apos;RE IN</StatusChip> : null}
+          <p className="text-xs text-board-muted">{groupSizeLabel(count)}</p>
+        </div>
+      </div>
+    </section>
   );
 
   // ── Not in this ride: summary + join ───────────────────────────────────────
@@ -124,7 +140,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
       )}
 
       <div className="card space-y-3">
-        <p className="font-bold text-duke-navy">Who&apos;s going</p>
+        <h2 className="font-bold text-navy">Who&apos;s going</h2>
         <ul className="divide-y divide-line">
           {ride.members.map((m) => {
             const phone = contactFor(m.user_id, "phone");
@@ -138,17 +154,19 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
                 </p>
                 <div className="mt-1 flex flex-wrap gap-2 text-sm">
                   {phone && (
-                    <a href={`sms:${phone.replace(/[^\d+]/g, "")}`} className="rounded-lg bg-duke-50 px-3 py-1.5 font-semibold text-duke">
-                      💬 {phone}
+                    <a href={`sms:${phone.replace(/[^\d+]/g, "")}`} className={CONTACT}>
+                      <MessageSquareText className="size-4 shrink-0" strokeWidth={2} aria-hidden />
+                      <span className="data">{phone}</span>
                     </a>
                   )}
                   {email && (
-                    <a href={`mailto:${email}`} className="rounded-lg bg-duke-50 px-3 py-1.5 font-semibold text-duke">
-                      ✉️ {email}
+                    <a href={`mailto:${email}`} className={CONTACT}>
+                      <Mail className="size-4 shrink-0" strokeWidth={2} aria-hidden />
+                      <span className="truncate">{email}</span>
                     </a>
                   )}
                   {mine && !phone && (
-                    <Link href={`/profile?next=${encodeURIComponent(back)}`} className="text-duke underline">
+                    <Link href={`/profile?next=${encodeURIComponent(back)}`} className="font-semibold text-amber-ink underline">
                       Add your phone so they can text you
                     </Link>
                   )}

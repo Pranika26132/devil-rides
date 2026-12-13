@@ -94,16 +94,29 @@ export type Tier = "fits" | "early" | "stretch" | "close";
 
 export const TIER_ORDER: Tier[] = ["fits", "early", "stretch", "close"];
 
-export function tierMeta(tier: Tier, direction: Direction = "to"): { emoji: string; title: string } {
+export type StatusTone = "fits" | "near" | "far" | "warn";
+
+/**
+ * Departure-board status for a ranked ride, e.g. FITS, 30 MIN EARLY, STRETCH.
+ * `label` is the short uppercase chip; the ride's own `label` has the full sentence.
+ */
+export function boardStatus(
+  tier: Tier,
+  minutesOff: number,
+  direction: Direction = "to",
+): { label: string; tone: StatusTone } {
   switch (tier) {
     case "fits":
-      return { emoji: "✅", title: "Fits your window" };
+      return { label: "FITS", tone: "fits" };
     case "early":
-      return { emoji: "🟡", title: direction === "to" ? "A little early" : "A little later" };
+      return {
+        label: `${formatDuration(minutesOff)} ${direction === "to" ? "early" : "later"}`.toUpperCase(),
+        tone: "near",
+      };
     case "stretch":
-      return { emoji: "🟠", title: "Stretch" };
+      return { label: "STRETCH", tone: "far" };
     case "close":
-      return { emoji: "⚠️", title: "Cutting it close" };
+      return { label: direction === "to" ? "TIGHT" : "BEFORE READY", tone: "warn" };
   }
 }
 

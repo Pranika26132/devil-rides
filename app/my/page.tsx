@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronRight, Plus } from "lucide-react";
+import { RouteCode, StatusChip } from "@/components/board";
 import ConfirmButton from "@/components/ConfirmButton";
 import Flash from "@/components/Flash";
 import { requireProfile } from "@/lib/auth";
@@ -40,11 +42,12 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-duke-navy">Hi, {profile.first_name}</h1>
+          <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] text-navy">Hi, {profile.first_name}</h1>
           <p className="text-muted">Your upcoming rides</p>
         </div>
-        <Link href="/trip/new" className="btn-primary px-4 text-sm">
-          + Trip
+        <Link href="/trip/new" className="btn-primary min-h-11 px-4 text-sm">
+          <Plus className="size-4" strokeWidth={2.5} aria-hidden />
+          Trip
         </Link>
       </div>
 
@@ -68,11 +71,16 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
             return (
               <li key={t.id} className="card space-y-3">
                 <div>
-                  <p className="text-sm font-semibold text-duke">
-                    {t.direction === "from" ? `${dest?.name ?? t.destination} → Duke` : `Duke → ${dest?.name ?? t.destination}`} ·{" "}
-                    {formatDate(new Date(t.departure_at))}
-                  </p>
-                  <p className="text-lg font-bold text-duke-navy">
+                  <div className="flex items-center justify-between gap-3">
+                    {dest ? (
+                      <RouteCode destination={dest} direction={t.direction} className="text-sm text-navy" />
+                    ) : (
+                      <span className="data text-sm">{t.destination}</span>
+                    )}
+                    {ride ? <StatusChip tone="fits">IN A RIDE</StatusChip> : <StatusChip tone="paper">LOOKING</StatusChip>}
+                  </div>
+                  <p className="data mt-2 text-xs text-muted">{formatDate(new Date(t.departure_at)).toUpperCase()}</p>
+                  <p className="text-lg font-bold text-navy">
                     {t.direction === "from"
                       ? `${dest?.kind === "airport" ? "Lands" : "Arrives"} ${formatTime(new Date(t.departure_at))}`
                       : `${formatTime(new Date(t.departure_at))} ${dest?.departureNoun ?? ""}`}
@@ -82,11 +90,17 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
                   </p>
                 </div>
                 {ride ? (
-                  <Link href={`/rides/${ride.id}`} className="block rounded-xl bg-duke-50 p-3 text-sm">
-                    <span className="font-semibold text-duke-navy">
-                      ✅ In a ride: leaves {formatTime(new Date(ride.leave_at))}, {groupSizeLabel(memberCount(ride.id))}
+                  <Link
+                    href={`/rides/${ride.id}`}
+                    className="group flex items-center gap-3 rounded-[10px] bg-navy p-3 text-sm text-board transition-colors hover:bg-navy-2"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">
+                        Leaves {formatTime(new Date(ride.leave_at))} · {groupSizeLabel(memberCount(ride.id))}
+                      </span>
+                      <span className="block text-board-muted">Open ride and contacts</span>
                     </span>
-                    <span className="block text-duke">Open ride and contacts →</span>
+                    <ChevronRight className="size-5 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden />
                   </Link>
                 ) : (
                   <Link href={`/rides?${tripToParams(tripRowToFields(t))}`} className="btn-secondary w-full">
@@ -96,7 +110,7 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
                 <form action={deleteTrip}>
                   <input type="hidden" name="trip_id" value={t.id} />
                   <ConfirmButton
-                    className="text-sm text-muted underline-offset-2 hover:underline"
+                    className="min-h-10 text-sm text-muted underline-offset-2 hover:underline"
                     message={ride ? "Delete this trip? You'll also leave its ride." : "Delete this trip?"}
                     pendingText="Deleting…"
                   >

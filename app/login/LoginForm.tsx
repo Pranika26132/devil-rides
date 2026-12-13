@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { MailCheck } from "lucide-react";
 import { DUKE_EMAIL_RE } from "@/lib/duke";
 import { sendCode, verifyCode, type LoginState } from "./actions";
 
@@ -60,7 +61,7 @@ function Inner({ next, initialError, testEmails = [], onRestart }: Props & { onR
             title="Use your @duke.edu email address"
           />
           {email.includes("@") && !looksDuke && (
-            <p className="mt-2 text-sm text-red-700">Only @duke.edu addresses can sign in.</p>
+            <p className="mt-2 text-sm text-danger">Only @duke.edu addresses can sign in.</p>
           )}
         </div>
         {sendState.error && <p className="error">{sendState.error}</p>}
@@ -76,7 +77,10 @@ function Inner({ next, initialError, testEmails = [], onRestart }: Props & { onR
       <input type="hidden" name="next" value={next} />
       <input type="hidden" name="email" value={sendState.email} />
       <div className="notice space-y-2">
-        <p className="text-lg font-bold">📬 Check your Duke email</p>
+        <p className="flex items-center gap-2 text-lg font-bold text-navy">
+          <MailCheck className="size-5 shrink-0" strokeWidth={2} aria-hidden />
+          Check your Duke email
+        </p>
         <p>{sendState.message}</p>
         <p>
           Tap the link in it <strong>in this same browser</strong> to finish signing in. It can take a minute. Check
@@ -96,7 +100,7 @@ function Inner({ next, initialError, testEmails = [], onRestart }: Props & { onR
             pattern="[0-9 ]{6,12}"
             required
             placeholder="123456"
-            className="field text-center text-2xl tracking-[0.4em]"
+            className="field data text-center text-2xl tracking-[0.4em]"
           />
           {verifyState.error && <p className="error">{verifyState.error}</p>}
           <button className="btn-secondary w-full" disabled={verifying}>

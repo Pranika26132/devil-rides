@@ -1,3 +1,4 @@
+import { RouteCode } from "@/components/board";
 import type { Destination, Direction } from "@/lib/destinations";
 import { CAPACITY_STANDARD } from "@/lib/constants";
 import { splitFare } from "@/lib/matching";
@@ -21,25 +22,34 @@ export default function FareEstimate({
   const range = minTotal ? `~$${minTotal}–${maxTotal}` : `up to ~$${maxTotal}`;
   const canAddOne = capacity === undefined || people < capacity;
   return (
-    <div className="text-sm">
-      <p>
-        <span className="font-semibold">
-          {direction === "from" ? `${destination.shortName} → Duke` : `Duke → ${destination.shortName}`}:
-        </span> {range} total with tip
-        {note && <span className="text-muted"> ({note})</span>}.
+    <div className="space-y-2 text-sm">
+      <p className="text-muted">
+        <RouteCode destination={destination} direction={direction} className="mr-1.5 text-xs text-navy" />
+        <span className="data text-ink">{range}</span> total with tip
+        {note && <> ({note})</>}.
       </p>
       {people >= 2 ? (
-        <p className="mt-0.5">
-          Split {people} ways ≈ <span className="font-bold text-duke-navy">${splitFare(maxTotal, people)} each</span>.
-          {canAddOne && <> With one more person: ≈ ${splitFare(maxTotal, people + 1)} each.</>}
+        <p>
+          Split {people} ways: <span className="data text-xl font-semibold text-navy">≈${splitFare(maxTotal, people)}</span> each
+          {canAddOne && (
+            <span className="block text-muted">
+              With one more person: <span className="data">≈${splitFare(maxTotal, people + 1)}</span> each
+            </span>
+          )}
         </p>
       ) : (
-        canAddOne && <p className="mt-0.5">With one more person: ≈ ${splitFare(maxTotal, 2)} each.</p>
+        canAddOne && (
+          <p>
+            With one more person: <span className="data text-xl font-semibold text-navy">≈${splitFare(maxTotal, 2)}</span> each
+          </p>
+        )
       )}
       {people > CAPACITY_STANDARD && (
-        <p className="mt-0.5 font-medium text-amber-800">With {people} people you&apos;ll need an XL, which costs more than this.</p>
+        <p className="font-medium text-amber-ink">With {people} people you&apos;ll need an XL, which costs more than this.</p>
       )}
-      <p className="mt-0.5 text-xs text-muted">Estimate only. Check the apps for the real price.</p>
+      <p className="text-xs text-muted">
+        Estimate only. Check the apps for the real price.
+      </p>
     </div>
   );
 }

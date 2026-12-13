@@ -68,11 +68,11 @@ export default async function StatsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-extrabold text-duke-navy">Stats</h1>
+      <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] text-navy">Stats</h1>
       <div className="grid grid-cols-2 gap-3">
         {tiles.map(([label, value]) => (
           <div key={label} className="card">
-            <p className="text-3xl font-extrabold tabular-nums text-duke-navy">{value}</p>
+            <p className="data text-3xl font-semibold text-navy">{value}</p>
             <p className="mt-1 text-sm text-muted">{label}</p>
           </div>
         ))}
@@ -83,7 +83,7 @@ export default async function StatsPage() {
       </p>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-bold text-duke-navy">Reports ({(reports ?? []).length})</h2>
+        <h2 className="text-lg font-bold text-navy">Reports ({(reports ?? []).length})</h2>
         {(reports ?? []).length === 0 && <p className="text-sm text-muted">No reports.</p>}
         {((reports ?? []) as unknown as ReportRow[]).map((r) => (
           <div key={r.id} className="card space-y-1 text-sm">

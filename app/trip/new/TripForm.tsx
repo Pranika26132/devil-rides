@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Bus, ChevronLeft, ChevronRight, Plane, PlaneLanding, PlaneTakeoff, TrainFront, type LucideIcon } from "lucide-react";
 import { DESTINATIONS, getDestination, type Destination, type Direction } from "@/lib/destinations";
 import { defaultEarliestLeave, defaultLatestWait, describeWindow, latestLeave, readyToLeave } from "@/lib/matching";
 import { easternDateKey, easternTimeKey, easternToDate } from "@/lib/time";
 import { parseTrip, tripToParams, type TripFields } from "@/lib/trip";
 
-const ICON: Record<string, string> = { airport: "✈️", train: "🚆", bus: "🚌" };
+const ICON: Record<string, LucideIcon> = { airport: Plane, train: TrainFront, bus: Bus };
 
 /** Default flexible time: earliest leave (going out) or latest wait (coming back). */
 function defaultFlex(dest: Destination, direction: Direction, date: string, time: string): string {
@@ -76,21 +77,28 @@ export default function TripForm({ initialDirection }: { initialDirection?: Dire
 
   return (
     <div className="space-y-6">
-      <p className="text-sm font-semibold text-muted">Step {step} of 3</p>
+      <div className="flex items-center gap-3" aria-label={`Step ${step} of 3`}>
+        <div className="flex flex-1 gap-1.5" aria-hidden>
+          {[1, 2, 3].map((n) => (
+            <span key={n} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${n <= step ? "bg-navy" : "bg-line"}`} />
+          ))}
+        </div>
+        <span className="data text-xs font-semibold text-muted">{step}/3</span>
+      </div>
 
       {step === 1 && (
         <div className="space-y-3">
-          <h1 className="text-3xl font-extrabold text-duke-navy">Where are you headed?</h1>
-          <BigButton onClick={() => setDirection("to")} icon="🎒" title="Leaving Duke" sub="To the airport or station" />
-          <BigButton onClick={() => setDirection("from")} icon="🏠" title="Back to Duke" sub="From the airport or station" />
+          <h1 className={H1}>Where are you headed?</h1>
+          <BigButton onClick={() => setDirection("to")} Icon={PlaneTakeoff} title="Leaving Duke" sub="To the airport or station" />
+          <BigButton onClick={() => setDirection("from")} Icon={PlaneLanding} title="Back to Duke" sub="From the airport or station" />
         </div>
       )}
 
       {step === 2 && (
         <div className="space-y-3">
-          <h1 className="text-3xl font-extrabold text-duke-navy">{direction === "to" ? "Going to…" : "Coming from…"}</h1>
+          <h1 className={H1}>{direction === "to" ? "Going to…" : "Coming from…"}</h1>
           {DESTINATIONS.map((d) => (
-            <BigButton key={d.id} onClick={() => setDestId(d.id)} icon={ICON[d.kind]} title={d.name} />
+            <BigButton key={d.id} onClick={() => setDestId(d.id)} Icon={ICON[d.kind]} title={d.name} code={d.code} />
           ))}
         </div>
       )}
@@ -103,7 +111,7 @@ export default function TripForm({ initialDirection }: { initialDirection?: Dire
             if (fields && preview?.ok) startTransition(() => router.push(`/rides?${tripToParams(fields)}`));
           }}
         >
-          <h1 className="text-3xl font-extrabold text-duke-navy">
+          <h1 className={H1}>
             {direction === "to"
               ? `When's your ${dest.departureNoun}?`
               : dest.kind === "airport"
@@ -160,9 +168,16 @@ export default function TripForm({ initialDirection }: { initialDirection?: Dire
           )}
 
           {preview && (
-            <p className={preview.ok ? "notice text-base font-semibold" : "error"} aria-live="polite">
-              {preview.ok ? describeWindow(preview.window, direction!, dest.placePhrase) : preview.error}
-            </p>
+            <div aria-live="polite">
+              {preview.ok ? (
+                <p className="board px-4 py-3 text-[0.95rem] font-semibold leading-snug">
+                  <span className="data mb-1 block text-[0.7rem] tracking-[0.12em] text-amber">YOUR WINDOW</span>
+                  {describeWindow(preview.window, direction!, dest.placePhrase)}
+                </p>
+              ) : (
+                <p className="error">{preview.error}</p>
+              )}
+            </div>
           )}
 
           <button className="btn-primary w-full text-lg" disabled={pending || !preview?.ok}>
@@ -173,27 +188,44 @@ export default function TripForm({ initialDirection }: { initialDirection?: Dire
 
       {step > 1 && (
         <button type="button" onClick={back} className="btn-ghost w-full">
-          ← Back
+          <ChevronLeft className="size-5" aria-hidden />
+          Back
         </button>
       )}
     </div>
   );
 }
 
-function BigButton({ onClick, icon, title, sub }: { onClick: () => void; icon: string; title: string; sub?: string }) {
+const H1 = "text-[1.9rem] font-extrabold leading-tight tracking-[-0.02em] text-navy text-balance";
+
+function BigButton({
+  onClick,
+  Icon,
+  title,
+  sub,
+  code,
+}: {
+  onClick: () => void;
+  Icon: LucideIcon;
+  title: string;
+  sub?: string;
+  code?: string;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-4 rounded-2xl border border-line bg-white p-5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition hover:border-duke active:scale-[0.99]"
+      className="group flex w-full items-center gap-4 rounded-[14px] border border-line bg-sheet p-4 text-left transition-[border-color,background-color,transform] duration-150 hover:border-navy/40 hover:bg-white active:scale-[0.99]"
     >
-      <span className="text-3xl" aria-hidden>
-        {icon}
+      <span className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-navy text-board" aria-hidden>
+        <Icon className="size-5" strokeWidth={1.9} />
       </span>
-      <span>
-        <span className="block text-lg font-bold text-duke-navy">{title}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-lg font-bold leading-tight text-navy">{title}</span>
         {sub && <span className="block text-sm text-muted">{sub}</span>}
       </span>
+      {code && <span className="data text-sm font-semibold tracking-[0.06em] text-muted">{code}</span>}
+      <ChevronRight className="size-5 shrink-0 text-navy/60 transition-transform group-hover:translate-x-0.5" aria-hidden />
     </button>
   );
 }

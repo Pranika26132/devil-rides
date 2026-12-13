@@ -1,56 +1,162 @@
 @import "tailwindcss";
 
+/*
+ * Devil Rides: departure board.
+ * Off-white paper for the page, deep navy for boards, one warm amber accent
+ * (primary actions and "FITS"). Monospace only for times, codes and fares.
+ */
 @theme {
-  --color-duke: #00539b;        /* Duke Royal Blue: accent */
-  --color-duke-navy: #012169;   /* Duke Navy: headings */
-  --color-duke-50: #eef4fb;
-  --color-duke-100: #d9e6f5;
-  --color-ink: #1b2533;
-  --color-muted: #5b6676;
-  --color-line: #e3e7ee;
-  --color-paper: #f6f8fb;
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --color-navy: #0b1d3a;        /* boards, header, headings */
+  --color-navy-2: #12284c;      /* rows on a board */
+  --color-navy-line: #253d66;   /* rules on a board */
+  --color-board: #f3efe5;       /* text on navy */
+  --color-board-muted: #a3b2c9; /* secondary text on navy (7:1) */
+  --color-paper: #f4f1ea;       /* page */
+  --color-paper-2: #ebe6db;     /* sunken areas on paper */
+  --color-sheet: #fbfaf6;       /* cards on paper */
+  --color-ink: #0e1a2e;
+  --color-muted: #586174;       /* secondary text on paper (5.4:1) */
+  --color-line: #dad4c6;
+  --color-amber: #f4a52a;       /* the one accent */
+  --color-amber-hover: #f7b850;
+  --color-amber-ink: #8a4a00;   /* amber as text on paper (6:1) */
+  --color-danger: #b42318;
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html {
   -webkit-tap-highlight-color: transparent;
+  scrollbar-color: var(--color-line) transparent;
 }
 
 body {
   background: var(--color-paper);
   color: var(--color-ink);
+  font-feature-settings: "tnum" 1;
 }
 
-@utility card {
-  @apply rounded-2xl border border-line bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)];
+::selection {
+  background: var(--color-amber);
+  color: var(--color-navy);
 }
+
+input,
+textarea,
+select {
+  caret-color: var(--color-amber-ink);
+  accent-color: var(--color-navy);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 2px;
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+/* ── Surfaces ─────────────────────────────────────────────────────────────── */
+
+@utility card {
+  @apply rounded-[14px] border border-line bg-sheet p-4;
+}
+
+/* A navy departure board. */
+@utility board {
+  @apply overflow-hidden rounded-[14px] bg-navy text-board;
+}
+
+/* Times, codes, fares: monospace with tabular figures. */
+@utility data {
+  @apply font-mono tabular-nums;
+}
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+
 @utility btn {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-base font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-[10px] px-5 text-base font-semibold transition-[background-color,border-color,transform] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-duke text-white hover:bg-duke-navy;
+  @apply btn bg-amber text-navy hover:bg-amber-hover;
 }
 @utility btn-secondary {
-  @apply btn border border-line bg-white text-duke-navy hover:bg-duke-50;
+  @apply btn border border-navy/20 bg-transparent text-navy hover:border-navy/40 hover:bg-navy/5;
 }
 @utility btn-ghost {
-  @apply btn text-duke hover:bg-duke-50;
+  @apply btn text-navy hover:bg-navy/5;
 }
 @utility btn-danger {
-  @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50;
+  @apply btn border border-danger/30 bg-transparent text-danger hover:bg-danger/5;
 }
+/* Secondary button on a navy board. */
+@utility btn-board {
+  @apply btn border border-board/25 text-board hover:border-board/50 hover:bg-board/5;
+}
+
+/* ── Forms ────────────────────────────────────────────────────────────────── */
+
 @utility field {
-  @apply block w-full min-h-12 rounded-xl border border-line bg-white px-4 text-base text-ink outline-none placeholder:text-slate-400 focus:border-duke focus:ring-2 focus:ring-duke/20;
+  @apply block w-full min-h-12 rounded-[10px] border border-line bg-white px-4 text-base text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-navy focus:ring-2 focus:ring-amber/50;
 }
 @utility label {
-  @apply mb-1.5 block text-sm font-semibold text-duke-navy;
+  @apply mb-1.5 block text-sm font-semibold text-ink;
 }
-@utility chip {
-  @apply flex min-h-12 items-center justify-center rounded-xl border border-line bg-white px-3 text-center text-sm font-semibold text-ink transition has-[:checked]:border-duke has-[:checked]:bg-duke has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-duke/30;
+
+/* ── Status chips (FITS / 30 MIN EARLY / STRETCH) ─────────────────────────── */
+
+@utility status {
+  @apply inline-flex h-6 items-center rounded-[5px] px-2 font-mono text-[0.72rem] font-semibold tracking-[0.06em] whitespace-nowrap;
 }
+@utility status-fits {
+  @apply status bg-amber text-navy;
+}
+@utility status-near {
+  @apply status border border-amber text-amber;
+}
+@utility status-far {
+  @apply status border border-board-muted/60 text-board-muted;
+}
+@utility status-warn {
+  @apply status border border-dashed border-board-muted/60 text-board-muted;
+}
+/* Neutral chip on paper. */
+@utility status-paper {
+  @apply status border border-navy/25 text-navy;
+}
+
+/* ── Messages ─────────────────────────────────────────────────────────────── */
+
 @utility error {
-  @apply rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800;
+  @apply rounded-[10px] border border-danger/25 bg-danger/5 px-4 py-3 text-sm text-danger;
 }
 @utility notice {
-  @apply rounded-xl border border-duke-100 bg-duke-50 px-4 py-3 text-sm text-duke-navy;
+  @apply rounded-[10px] border border-navy/15 bg-paper-2 px-4 py-3 text-sm text-ink;
+}
+
+/* ── Motion: board rows settle in once, like a board updating. ────────────── */
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    clip-path: inset(0 0 40% 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@utility board-row {
+  animation: row-in 520ms var(--ease-out-expo) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
