@@ -126,30 +126,30 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
       )}
 
       {myRide && (
-        <Link href={`/rides/${myRide.id}`} className="notice block hover:bg-accent-50">
+        <Link href={`/rides/${myRide.id}`} className="notice block hover:bg-navy-50">
           <span className="block font-medium">You&apos;re in the {formatTime(new Date(myRide.leave_at))} ride</span>
-          <span className="block text-accent">{groupSizeLabel(myRide.members.length)} · See who&apos;s going</span>
+          <span className="block text-navy">{groupSizeLabel(myRide.members.length)} · See who&apos;s going</span>
         </Link>
       )}
 
       <section aria-labelledby="results">
-        <h2 id="results" className="border-b border-line pb-2 text-sm text-muted">
+        <h2 id="results" className="mb-3 text-sm text-muted">
           {ranked.length === 0 ? "No rides yet" : `${ranked.length} ${ranked.length === 1 ? "ride" : "rides"}, best match first`}
         </h2>
         {ranked.length === 0 ? (
-          <p className="py-4 text-[15px] text-muted">Nobody has posted a ride around your time yet. Post yours below and others will find it.</p>
+          <p className="card text-[15px] text-muted">Nobody has posted a ride around your time yet. Post yours below and others will find it.</p>
         ) : (
-          <ul className="divide-y divide-line border-b border-line">
+          <ul className="space-y-3">
             {ranked.map((r) => {
               const ride = r.ride;
               const count = ride.members.length;
               const full = count >= ride.capacity;
               const status = rideStatus(r.tier, r.minutesOff, direction);
               return (
-                <li key={ride.id} className="flex items-center gap-4 py-3.5">
+                <li key={ride.id} className={`card flex items-center gap-4 p-5 ${r.tier === "fits" && !full ? "border-navy/40" : ""}`}>
                   <div className="min-w-0 flex-1">
-                    <RideTime date={ride.leaveAt} className="text-[17px] font-medium" />
-                    <p className="text-sm">
+                    <RideTime date={ride.leaveAt} className="block text-3xl font-semibold tracking-[-0.01em]" />
+                    <p className="mt-1 text-[15px]">
                       {full ? <span className="text-muted">Full</span> : <StatusText tone={status.tone}>{status.label}</StatusText>}
                     </p>
                     <p className="text-sm text-muted">
@@ -159,7 +159,7 @@ export default async function RidesPage({ searchParams }: PageProps<"/rides">) {
                     {r.tier === "close" && <p className="text-sm text-muted">{r.label}</p>}
                   </div>
                   {!full && (
-                    <div className="w-20 shrink-0">
+                    <div className="w-24 shrink-0">
                       <JoinButton r={r} tripQuery={tripQuery} back={back} inOtherRide={!!myRide} me={me} dest={dest} direction={direction} />
                     </div>
                   )}
@@ -212,7 +212,7 @@ function JoinButton({
       <input type="hidden" name="back" value={back} />
       {inOtherRide && <input type="hidden" name="leave_current" value="1" />}
       <ConfirmButton
-        className={`${primary ? "btn-primary" : "btn-secondary text-accent"} w-full px-3`}
+        className={`${primary || r.tier === "fits" || r.tier === "early" ? "btn-primary" : "btn-secondary"} w-full px-3`}
         message={confirm ?? undefined}
         pendingText="…"
       >
@@ -243,7 +243,7 @@ function AdjustTimes({ fields, dest, latestLeave }: { fields: TripFields; dest: 
   const out = fields.direction === "to";
   return (
     <details className="mt-1 text-sm">
-      <summary className="inline-flex min-h-10 cursor-pointer items-center text-accent select-none hover:underline">Adjust times</summary>
+      <summary className="inline-flex min-h-10 cursor-pointer items-center text-navy select-none hover:underline">Adjust times</summary>
       <form action="/rides" method="get" className="card mt-2 space-y-3">
         {!out && <input type="hidden" name="dir" value="from" />}
         <input type="hidden" name="dest" value={fields.destination} />

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 // Pages anyone can open without signing in. Browsing rides is open;
 // signing in is only needed to join, post, or see who's in a ride.
-const PUBLIC_EXACT = ["/", "/login", "/trip/new", "/rides"];
+const PUBLIC_EXACT = ["/", "/login", "/trip/new", "/rides", "/opengraph-image", "/twitter-image"];
 const PUBLIC_PREFIX = ["/auth/"];
 
 function isPublic(pathname: string) {
@@ -64,7 +64,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Everything except static files and images.
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // Everything except static files, images and the link-preview images.
+    "/((?!_next/static|_next/image|favicon.ico|opengraph-image|twitter-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

@@ -15,7 +15,7 @@ export function RideTime({ date, className = "" }: { date: Date; className?: str
 }
 
 const TONE_CLASS: Record<StatusTone, string> = {
-  good: "text-accent font-medium",
+  good: "text-navy font-medium",
   neutral: "text-muted",
   warn: "text-danger",
 };

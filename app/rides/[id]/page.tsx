@@ -17,7 +17,7 @@ import { joinRide, leaveRide } from "../actions";
 
 export const metadata: Metadata = { title: "Ride" };
 
-const CONTACT = "inline-flex min-h-9 max-w-full items-center truncate text-accent hover:underline";
+const CONTACT = "inline-flex min-h-9 max-w-full items-center truncate text-navy hover:underline";
 
 export default async function RidePage({ params, searchParams }: PageProps<"/rides/[id]">) {
   const { id } = await params;
@@ -48,7 +48,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
       <p className="mt-0.5 text-[15px] text-muted">
         {groupSizeLabel(count)}
         {full && !expired && " · Full"}
-        {isMember && <span className="text-accent"> · You&apos;re in</span>}
+        {isMember && <span className="text-navy"> · You&apos;re in</span>}
       </p>
     </header>
   );
@@ -154,7 +154,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
                     </a>
                   )}
                   {mine && !phone && (
-                    <Link href={`/profile?next=${encodeURIComponent(back)}`} className="text-accent underline">
+                    <Link href={`/profile?next=${encodeURIComponent(back)}`} className="text-navy underline">
                       Add your phone so they can text you
                     </Link>
                   )}

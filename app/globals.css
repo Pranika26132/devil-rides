@@ -1,18 +1,28 @@
 @import "tailwindcss";
 
-/* Plain product UI: white, near-black text, Duke blue as the only accent. */
+/*
+ * Devil Rides: Duke navy hero, off-white page, Source Sans 3 for text,
+ * Source Serif 4 only for big headlines. Amber is used for the
+ * "Leaving Duke" card and "fits" highlights on navy.
+ */
 @theme {
-  --color-accent: #012169;      /* Duke blue: buttons, links, "fits" */
-  --color-accent-hover: #0a2f85;
-  --color-accent-50: #eef2fa;
-  --color-ink: #111418;
-  --color-muted: #5f6368;
-  --color-line: #e3e5e8;
-  --color-soft: #f6f7f8;
+  --color-navy: #012169;        /* Duke navy: hero, buttons, ride cards */
+  --color-navy-hover: #0a2f85;
+  --color-navy-2: #0b2c7a;      /* raised areas on navy */
+  --color-navy-50: #eef2fa;
+  --color-on-navy: #ffffff;
+  --color-on-navy-muted: #b9c6e4; /* secondary text on navy (7:1) */
+  --color-amber: #f4a52a;
+  --color-amber-hover: #f7b850;
+  --color-page: #f7f6f2;        /* off-white page */
+  --color-ink: #16191f;
+  --color-muted: #5d636d;
+  --color-line: #e2e0d9;
+  --color-soft: #efede7;
   --color-danger: #b3261e;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-source-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-serif: var(--font-source-serif), Georgia, "Times New Roman", serif;
 }
 
 html {
@@ -20,12 +30,13 @@ html {
 }
 
 body {
-  background: #fff;
+  background: var(--color-page);
   color: var(--color-ink);
+  overflow-x: clip;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-navy);
   outline-offset: 2px;
 }
 
@@ -34,40 +45,49 @@ a {
 }
 
 @utility card {
-  @apply rounded-md border border-line bg-white p-4;
+  @apply rounded-lg border border-line bg-white p-4;
 }
 
 @utility btn {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-[15px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-base font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-accent text-white hover:bg-accent-hover;
+  @apply btn bg-navy text-white hover:bg-navy-hover;
 }
 @utility btn-secondary {
-  @apply btn border border-line bg-white text-ink hover:bg-soft;
+  @apply btn border border-line bg-white text-navy hover:bg-soft;
 }
 @utility btn-ghost {
-  @apply btn text-accent hover:bg-accent-50;
+  @apply btn text-navy hover:bg-navy-50;
 }
 @utility btn-danger {
   @apply btn border border-line bg-white text-danger hover:bg-soft;
 }
 
 @utility field {
-  @apply block w-full min-h-11 rounded-md border border-line bg-white px-3 text-base text-ink outline-none placeholder:text-muted/70 focus:border-accent focus:ring-1 focus:ring-accent;
+  @apply block w-full min-h-11 rounded-md border border-line bg-white px-3 text-base text-ink outline-none placeholder:text-muted/70 focus:border-navy focus:ring-1 focus:ring-navy;
 }
 @utility label {
-  @apply mb-1 block text-sm font-medium text-ink;
+  @apply mb-1 block text-sm font-semibold text-ink;
 }
 
 @utility error {
   @apply rounded-md border border-danger/25 bg-danger/5 px-3 py-2.5 text-sm text-danger;
 }
 @utility notice {
-  @apply rounded-md border border-line bg-soft px-3 py-2.5 text-sm text-ink;
+  @apply rounded-md border border-line bg-white px-3 py-2.5 text-sm text-ink;
 }
 
-/* Page title. */
+/* Page title (sans). */
 @utility title {
-  @apply text-[22px] leading-snug font-semibold tracking-[-0.01em] text-ink;
+  @apply text-2xl leading-snug font-semibold tracking-[-0.01em] text-ink;
+}
+/* Big serif headline. */
+@utility headline {
+  @apply font-serif font-semibold tracking-[-0.015em];
+}
+
+/* Full-bleed band inside the centered page column. */
+@utility bleed {
+  @apply relative right-1/2 left-1/2 -mx-[50vw] w-screen;
 }

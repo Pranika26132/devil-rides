@@ -41,7 +41,7 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className="title">Your trips</h1>
-        <Link href="/trip/new" className="btn-secondary text-accent">
+        <Link href="/trip/new" className="btn-secondary text-navy">
           Add a trip
         </Link>
       </div>
@@ -80,7 +80,7 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
                     Leave {t.direction === "from" ? (dest?.placePhrase ?? "") : "campus"} {formatWindowShort(window)}
                   </p>
                   {ride ? (
-                    <p className="mt-1 text-sm text-accent">
+                    <p className="mt-1 text-sm text-navy">
                       In a ride: leaves {formatTime(new Date(ride.leave_at))}, {groupSizeLabel(memberCount(ride.id))}
                     </p>
                   ) : (
@@ -93,7 +93,7 @@ export default async function MyPage({ searchParams }: PageProps<"/my">) {
                       Open ride
                     </Link>
                   ) : (
-                    <Link href={`/rides?${tripToParams(tripRowToFields(t))}`} className="btn-secondary flex-1 text-accent">
+                    <Link href={`/rides?${tripToParams(tripRowToFields(t))}`} className="btn-secondary flex-1 text-navy">
                       See matching rides
                     </Link>
                   )}

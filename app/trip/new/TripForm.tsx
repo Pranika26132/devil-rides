@@ -45,12 +45,20 @@ function buildFields(dest: Destination, direction: Direction, date: string, time
   };
 }
 
-export default function TripForm({ initialDirection }: { initialDirection?: Direction }) {
+export default function TripForm({
+  initialDirection,
+  initialDest,
+  initialDate,
+}: {
+  initialDirection?: Direction;
+  initialDest?: string;
+  initialDate?: string;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [direction, setDirection] = useState<Direction | null>(initialDirection ?? null);
-  const [destId, setDestId] = useState<string | null>(null);
-  const [date, setDate] = useState(() => easternDateKey(new Date()));
+  const [destId, setDestId] = useState<string | null>(initialDest ?? null);
+  const [date, setDate] = useState(() => initialDate ?? easternDateKey(new Date()));
   const [time, setTime] = useState("");
   // Typed times; until touched, each follows its default (shown in gray).
   const [early, setEarly] = useState("");
