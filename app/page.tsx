@@ -1,48 +1,22 @@
 import Link from "next/link";
 import { ChevronRight, PlaneLanding, PlaneTakeoff } from "lucide-react";
-import { BoardTime, RouteCode } from "@/components/board";
 import { APP_NAME } from "@/lib/config";
 import { PUBLIC_COUNTER_MIN } from "@/lib/constants";
-import { DESTINATIONS, getDestination, type Destination } from "@/lib/destinations";
-import { groupSizeLabel } from "@/lib/rides";
-import { formatDate } from "@/lib/time";
+import { getDestination } from "@/lib/destinations";
 import { createClient } from "@/lib/supabase/server";
 
-type BoardRide = { id: string; leaveAt: Date; count: number; dest: Destination };
-
-/** Real upcoming rides leaving Duke in the next two days, for the front board. */
-async function loadFrontBoard(): Promise<{ rides: BoardRide[]; count: number | null }> {
+async function userCount(): Promise<number | null> {
   try {
     const supabase = await createClient();
-    const now = new Date();
-    const until = new Date(now.getTime() + 48 * 3600_000);
-    const [countRes, ...lists] = await Promise.all([
-      supabase.rpc("public_user_count"),
-      ...DESTINATIONS.map((d) =>
-        supabase.rpc("public_rides", {
-          p_destination: d.id,
-          p_from: now.toISOString(),
-          p_to: until.toISOString(),
-          p_direction: "to",
-        }),
-      ),
-    ]);
-    const rides = lists
-      .flatMap((res, i) =>
-        ((res.data ?? []) as { id: string; leave_at: string; member_count: number; capacity: number }[])
-          .filter((r) => r.member_count < r.capacity)
-          .map((r) => ({ id: r.id, leaveAt: new Date(r.leave_at), count: r.member_count, dest: DESTINATIONS[i] })),
-      )
-      .sort((a, b) => a.leaveAt.getTime() - b.leaveAt.getTime())
-      .slice(0, 5);
-    return { rides, count: countRes.error ? null : Number(countRes.data) };
+    const { data, error } = await supabase.rpc("public_user_count");
+    return error ? null : Number(data);
   } catch {
-    return { rides: [], count: null };
+    return null;
   }
 }
 
 export default async function Home() {
-  const { rides, count } = await loadFrontBoard();
+  const count = await userCount();
   const rdu = getDestination("rdu")!;
   return (
     <div className="space-y-8">
@@ -59,33 +33,6 @@ export default async function Home() {
       <section className="space-y-3" aria-label="Start">
         <StartLink href="/trip/new?dir=to" icon={<PlaneTakeoff className="size-6" strokeWidth={1.9} />} title="Leaving Duke" sub="To RDU, Amtrak or the bus station" primary />
         <StartLink href="/trip/new?dir=from" icon={<PlaneLanding className="size-6" strokeWidth={1.9} />} title="Back to Duke" sub="From RDU, Amtrak or the bus station" />
-      </section>
-
-      <section className="board" aria-labelledby="front-board">
-        <div className="flex items-center justify-between border-b border-navy-line px-4 py-3">
-          <h2 id="front-board" className="data text-xs font-semibold tracking-[0.12em] text-amber">
-            NEXT OUT OF DUKE
-          </h2>
-          <span className="data text-xs text-board-muted">48 HRS</span>
-        </div>
-        {rides.length === 0 ? (
-          <p className="px-4 py-5 text-sm text-board-muted">
-            No rides posted for the next two days yet. Add your trip and you&apos;ll be first on the board.
-          </p>
-        ) : (
-          <ul className="divide-y divide-navy-line">
-            {rides.map((r, i) => (
-              <li key={r.id} className="board-row grid grid-cols-[6rem_1fr_auto] items-center gap-3 px-4 py-3" style={{ "--i": i } as React.CSSProperties}>
-                <BoardTime date={r.leaveAt} className="justify-end text-xl" />
-                <span className="min-w-0">
-                  <RouteCode destination={r.dest} direction="to" className="text-sm" />
-                  <span className="block text-xs text-board-muted">{formatDate(r.leaveAt)}</span>
-                </span>
-                <span className="text-right text-xs text-board-muted">{groupSizeLabel(r.count)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
       <section className="space-y-2 text-sm text-muted">
