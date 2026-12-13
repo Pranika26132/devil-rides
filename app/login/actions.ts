@@ -1,51 +1,19 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { safeNext } from "@/lib/auth";
-import { isAllowedEmail, normalizeEmail } from "@/lib/duke";
+import { pollLoginFlow, startLoginFlow, type PollStatus, type StartResult } from "@/lib/login-flow";
+import { siteUrl } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { createStatelessClient } from "@/lib/supabase/stateless";
 
-export interface LoginState {
-  step: "email" | "code";
-  email?: string;
-  error?: string;
-  message?: string;
+/** Email a sign-in link for a new pending request. The secret goes back to this browser only. */
+export async function startLogin(email: string): Promise<StartResult> {
+  return startLoginFlow({ anon: createStatelessClient(), siteUrl: siteUrl() }, email);
 }
 
-function friendlyAuthError(message: string): string {
-  if (/database error|duke\.edu/i.test(message)) return "Only @duke.edu email addresses can sign in.";
-  if (/rate limit|too many|security purposes/i.test(message)) {
-    return "Too many sign-in emails were sent. Wait a minute and try again.";
-  }
-  if (/expired|invalid/i.test(message)) return "That code is wrong or has expired. Check the newest email, or send a new code.";
-  return message;
-}
-
-export async function sendCode(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const email = normalizeEmail(String(formData.get("email") ?? ""));
-  // Server-side Duke check.
-  if (!isAllowedEmail(email)) {
-    return { step: "email", email, error: "Please use your @duke.edu email address." };
-  }
-  // Sends a one-time code (the email template shows {{ .Token }}, no link),
-  // so Duke's email scanner can't use it up by clicking.
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-  if (error) return { step: "email", email, error: friendlyAuthError(error.message) };
-  return { step: "code", email, message: `We sent a code to ${email}.` };
-}
-
-export async function verifyCode(prev: LoginState, formData: FormData): Promise<LoginState> {
-  const email = normalizeEmail(String(formData.get("email") ?? ""));
-  const token = String(formData.get("code") ?? "").replace(/\D/g, "");
-  const next = safeNext(String(formData.get("next") ?? ""));
-  if (!isAllowedEmail(email)) return { step: "email", error: "Please use your @duke.edu email address." };
-  if (token.length < 6) return { ...prev, step: "code", email, error: "Enter the 6-digit code from the email." };
-
-  const supabase = await createClient();
-  const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
-  if (error) return { step: "code", email, error: friendlyAuthError(error.message) };
-  redirect(next);
+/** The waiting browser asks: am I signed in yet? */
+export async function pollLogin(id: string, secret: string): Promise<PollStatus> {
+  return pollLoginFlow({ anon: createStatelessClient(), cookie: await createClient() }, id, secret);
 }
 
 export async function signOut() {

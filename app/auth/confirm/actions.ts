@@ -1,29 +1,21 @@
 "use server";
 
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { redirect } from "next/navigation";
-import { safeNext } from "@/lib/auth";
+import { approveOtherDeviceFlow, confirmHereFlow, type ConfirmResult } from "@/lib/login-flow";
 import { createClient } from "@/lib/supabase/server";
+import { createClientAs, createStatelessClient } from "@/lib/supabase/stateless";
+
+const otpType = (t: string): EmailOtpType => (t === "magiclink" || t === "signup" ? t : "email");
 
 /**
- * Finishes sign-in from the email link. This runs only when the student taps
- * the button, so email security scanners that "pre-click" links (common with
- * Duke's Microsoft 365) can't use up the one-time link.
+ * Sign in on THIS device. Only runs when the student taps the button, so
+ * Duke's email scanner opening the link can't use it up.
  */
-export async function confirmSignIn(formData: FormData) {
-  const tokenHash = String(formData.get("token_hash") ?? "");
-  const type = String(formData.get("type") ?? "email") as EmailOtpType;
-  const code = String(formData.get("code") ?? "");
-  const next = safeNext(String(formData.get("next") ?? ""));
-  const supabase = await createClient();
+export async function confirmHere(tokenHash: string, type: string): Promise<ConfirmResult> {
+  return confirmHereFlow({ cookie: await createClient() }, tokenHash, otpType(type));
+}
 
-  let ok = false;
-  if (tokenHash) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-    ok = !error;
-  } else if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    ok = !error;
-  }
-  redirect(ok ? next : "/login?error=link");
+/** Approve the sign-in waiting on another device. This device stays signed out. */
+export async function approveOtherDevice(id: string, tokenHash: string, type: string): Promise<ConfirmResult> {
+  return approveOtherDeviceFlow({ stateless: createStatelessClient(), authedAs: createClientAs }, id, tokenHash, otpType(type));
 }

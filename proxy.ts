@@ -43,13 +43,14 @@ export async function proxy(request: NextRequest) {
 
   const { pathname, search } = request.nextUrl;
 
-  // If Supabase sends someone back with ?code=… to any page (e.g. the Site URL),
-  // forward it to the page that finishes sign-in.
-  const code = request.nextUrl.searchParams.get("code");
-  if (code && pathname !== "/auth/confirm") {
+  // A sign-in link that landed somewhere else (e.g. Supabase fell back to the
+  // Site URL): forward it to the page that finishes sign-in.
+  const tokenHash = request.nextUrl.searchParams.get("token_hash");
+  if (tokenHash && !pathname.startsWith("/auth/confirm")) {
     const confirm = request.nextUrl.clone();
     confirm.pathname = "/auth/confirm";
-    confirm.search = `?code=${encodeURIComponent(code)}`;
+    const type = request.nextUrl.searchParams.get("type") ?? "email";
+    confirm.search = `?token_hash=${encodeURIComponent(tokenHash)}&type=${encodeURIComponent(type)}`;
     return NextResponse.redirect(confirm);
   }
   if (!signedIn && !isPublic(pathname)) {
