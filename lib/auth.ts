@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { isDukeEmail } from "./duke";
+import { isAllowedEmail } from "./duke";
 import { createClient } from "./supabase/server";
 import type { Profile } from "./types";
 
@@ -30,7 +30,7 @@ export async function requireUser(nextPath = "/my") {
   const { supabase, user } = await getSessionUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
   // Server-side Duke check (the form and the database check too).
-  if (!isDukeEmail(user.email)) {
+  if (!isAllowedEmail(user.email)) {
     await supabase.auth.signOut();
     redirect("/login?error=duke");
   }

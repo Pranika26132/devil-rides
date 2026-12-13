@@ -48,6 +48,8 @@ npm install
 
 This creates the tables, the Row Level Security rules (contact info is only visible to people in the same ride), and the database check that blocks non-@duke.edu accounts.
 
+3. Do the same with `supabase/migrations/20261212010000_test_emails.sql` (adds the optional test-account list, see step 6).
+
 ### 4. Get your keys and fill in `.env.local`
 
 1. Copy the example file: `cp .env.example .env.local`
@@ -94,6 +96,14 @@ npm run dev
 
 Open http://localhost:3000 and add a trip. Anyone can browse rides; you only sign in with your @duke.edu email (and set up a short profile) when you join or post a ride.
 
+**Testing with a non-Duke email (local only).** To sign in with a test address like a Gmail you own:
+
+1. Put it in `.env.local`: `TEST_EMAILS=you@gmail.com` (comma-separated for more than one), then restart `npm run dev`.
+2. Allow it in the database. In the Supabase SQL Editor run:
+   `insert into public.test_emails (email) values ('you@gmail.com') on conflict do nothing;`
+
+Production builds ignore `TEST_EMAILS`, so the live site still only accepts @duke.edu. Don't add `TEST_EMAILS` to Vercel. To remove the address from the database later: `delete from public.test_emails where email = 'you@gmail.com';`
+
 ### 7. (Optional) See the ranked list with fake rides
 
 ```bash
@@ -120,7 +130,7 @@ Or, with the GitHub CLI: `gh repo create duber --private --source=. --push`
 ### 9. Deploy on Vercel
 
 1. Go to [vercel.com/new](https://vercel.com/new), sign in with GitHub, and import the `duber` repository. The free Hobby plan is enough.
-2. Before clicking Deploy, open **Environment Variables** and add the same five variables as `.env.local`, but set `NEXT_PUBLIC_SITE_URL` to your Vercel URL (e.g. `https://duber.vercel.app`). You can edit it after the first deploy once you know the URL, then redeploy.
+2. Before clicking Deploy, open **Environment Variables** and add the variables from `.env.local` (all except `TEST_EMAILS`), but set `NEXT_PUBLIC_SITE_URL` to your Vercel URL (e.g. `https://duber.vercel.app`). You can edit it after the first deploy once you know the URL, then redeploy.
 3. Click **Deploy**.
 4. Back in Supabase → **Authentication → URL Configuration**: set **Site URL** to your Vercel URL and add `https://YOUR-APP.vercel.app/**` to **Redirect URLs**.
 

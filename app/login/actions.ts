@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/auth";
-import { isDukeEmail, normalizeEmail } from "@/lib/duke";
+import { isAllowedEmail, normalizeEmail } from "@/lib/duke";
 import { siteUrl } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,7 +26,7 @@ export async function sendCode(_prev: LoginState, formData: FormData): Promise<L
   const email = normalizeEmail(String(formData.get("email") ?? ""));
   const next = safeNext(String(formData.get("next") ?? ""));
   // Server-side Duke check.
-  if (!isDukeEmail(email)) {
+  if (!isAllowedEmail(email)) {
     return { step: "email", email, error: "Please use your @duke.edu email address." };
   }
   const supabase = await createClient();
@@ -45,7 +45,7 @@ export async function verifyCode(prev: LoginState, formData: FormData): Promise<
   const email = normalizeEmail(String(formData.get("email") ?? ""));
   const token = String(formData.get("code") ?? "").replace(/\D/g, "");
   const next = safeNext(String(formData.get("next") ?? ""));
-  if (!isDukeEmail(email)) return { step: "email", error: "Please use your @duke.edu email address." };
+  if (!isAllowedEmail(email)) return { step: "email", error: "Please use your @duke.edu email address." };
   if (token.length < 6) return { ...prev, step: "code", email, error: "Enter the code from the email." };
 
   const supabase = await createClient();

@@ -85,6 +85,17 @@ describe("@duke.edu enforcement", () => {
   it("accepts Duke emails, case-insensitively", async () => {
     await db.query("insert into auth.users (id, email) values (gen_random_uuid(), 'Blue.Devil@Duke.EDU')");
   });
+
+  it("allows addresses on the test allowlist, which app users can't read or change", async () => {
+    await expect(
+      db.query("insert into auth.users (id, email) values (gen_random_uuid(), 'tester@gmail.com')"),
+    ).rejects.toThrow(/only for @duke.edu/);
+    await db.query("insert into public.test_emails (email) values ('tester@gmail.com')");
+    await db.query("insert into auth.users (id, email) values (gen_random_uuid(), 'Tester@Gmail.com')");
+    await expect(as("alex", "select * from public.test_emails")).rejects.toThrow();
+    await expect(as("alex", "insert into public.test_emails (email) values ('me@gmail.com')")).rejects.toThrow();
+    await db.query("delete from public.test_emails");
+  });
 });
 
 describe("privacy and rides", () => {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSessionUser, safeNext } from "@/lib/auth";
 import { APP_NAME } from "@/lib/config";
+import { testEmails } from "@/lib/duke";
 import LoginForm from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -25,7 +26,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <p className="mt-1 text-muted">Confirm you&apos;re a Duke student. No password needed.</p>
       </div>
       <div className="card">
-        <LoginForm next={next} initialError={initialError} />
+        <LoginForm next={next} initialError={initialError} testEmails={testEmails()} />
       </div>
     </div>
   );

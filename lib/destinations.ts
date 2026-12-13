@@ -15,6 +15,7 @@ export type Direction = "to" | "from";
 
 /** Where return trips drop off (used for the Uber/Lyft links). */
 export const CAMPUS = {
+  code: "DUKE",
   name: "Duke University",
   address: "Duke University, Durham, NC 27708",
   lat: 36.0014,
@@ -39,6 +40,8 @@ export interface Destination {
   id: string;
   name: string;
   shortName: string;
+  /** Three-letter board code, e.g. "RDU". */
+  code: string;
   kind: DestinationKind;
   address: string;
   lat: number;
@@ -73,6 +76,7 @@ export const DESTINATIONS: Destination[] = [
     id: "rdu",
     name: "RDU Airport",
     shortName: "RDU",
+    code: "RDU",
     kind: "airport",
     address: "2400 John Brantley Blvd, Morrisville, NC 27560",
     lat: 35.8801,
@@ -101,6 +105,7 @@ export const DESTINATIONS: Destination[] = [
     id: "amtrak",
     name: "Durham Amtrak Station",
     shortName: "Amtrak",
+    code: "AMT",
     kind: "train",
     address: "601 W Pettigrew St, Durham, NC 27701",
     lat: 35.9967,
@@ -128,6 +133,7 @@ export const DESTINATIONS: Destination[] = [
     id: "greyhound",
     name: "Durham Station (Greyhound/bus)",
     shortName: "Durham Station",
+    code: "BUS",
     kind: "bus",
     address: "515 W Pettigrew St, Durham, NC 27701",
     lat: 35.9972,

@@ -7,6 +7,8 @@ import { sendCode, verifyCode, type LoginState } from "./actions";
 interface Props {
   next: string;
   initialError?: string;
+  /** Local-dev test addresses that may sign in too (always empty in production). */
+  testEmails?: string[];
 }
 
 /** Remounting the inner form (new key) resets it to the email step. */
@@ -16,13 +18,14 @@ export default function LoginForm(props: Props) {
     <Inner
       key={attempt}
       next={props.next}
+      testEmails={props.testEmails}
       initialError={attempt === 0 ? props.initialError : undefined}
       onRestart={() => setAttempt((n) => n + 1)}
     />
   );
 }
 
-function Inner({ next, initialError, onRestart }: Props & { onRestart: () => void }) {
+function Inner({ next, initialError, testEmails = [], onRestart }: Props & { onRestart: () => void }) {
   const [sendState, sendAction, sending] = useActionState<LoginState, FormData>(sendCode, {
     step: "email",
     error: initialError,
@@ -30,7 +33,8 @@ function Inner({ next, initialError, onRestart }: Props & { onRestart: () => voi
   const [verifyState, verifyAction, verifying] = useActionState<LoginState, FormData>(verifyCode, { step: "code" });
   const [email, setEmail] = useState("");
   const onCodeStep = sendState.step === "code";
-  const looksDuke = DUKE_EMAIL_RE.test(email.trim().toLowerCase());
+  const isTestEmail = testEmails.includes(email.trim().toLowerCase());
+  const looksDuke = DUKE_EMAIL_RE.test(email.trim().toLowerCase()) || isTestEmail;
 
   if (!onCodeStep) {
     return (
@@ -52,7 +56,7 @@ function Inner({ next, initialError, onRestart }: Props & { onRestart: () => voi
             className="field"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            pattern="[A-Za-z0-9._%+\-]+@[Dd][Uu][Kk][Ee]\.[Ee][Dd][Uu]"
+            pattern={isTestEmail ? undefined : "[A-Za-z0-9._%+\\-]+@[Dd][Uu][Kk][Ee]\\.[Ee][Dd][Uu]"}
             title="Use your @duke.edu email address"
           />
           {email.includes("@") && !looksDuke && (

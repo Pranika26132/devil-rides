@@ -42,3 +42,7 @@ next-env.d.ts
 
 # keep the example env file
 !.env.example
+
+# third-party design skill (kept local)
+.claude/skills/impeccable/
+skills-lock.json
