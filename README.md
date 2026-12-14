@@ -50,7 +50,7 @@ npm install
 This creates the tables, the Row Level Security rules (contact info is only visible to people in the same ride), and the database check that blocks non-@duke.edu accounts.
 
 3. Do the same, in order, with `supabase/migrations/20261212010000_test_emails.sql` (the optional test-account list, see step 6). If you ran an older `login_requests` migration, also run `supabase/migrations/20261212040000_drop_login_requests.sql` to remove it.
-4. Then `supabase/migrations/20261212030000_public_upcoming_rides.sql` and `supabase/migrations/20261213000000_guest_accounts.sql` (guest accounts, the verified badge, "verified students only" contact sharing, and rate limits). Finally `supabase/migrations/20261213020000_enforce_duke_email_guests.sql`, which makes sure the @duke.edu check lets guests (no email) through, whatever order the earlier files ran in. Run it again if you ever re-run an older migration.
+4. Then `supabase/migrations/20261212030000_public_upcoming_rides.sql` and `supabase/migrations/20261213000000_guest_accounts.sql` (guest accounts, the verified badge, "verified students only" contact sharing, and rate limits). Finally `supabase/migrations/20261213020000_enforce_duke_email_guests.sql`, which makes sure the @duke.edu check lets guests (no email) through, whatever order the earlier files ran in. Run it again if you ever re-run an older migration. Then `supabase/migrations/20261214000000_rides_survive_account_deletion.sql`: when an account is deleted, each ride it created goes to the member who joined next, and is only deleted if nobody else is in it.
 
 ### 4. Get your keys and fill in `.env.local`
 
@@ -191,15 +191,15 @@ BASE=http://localhost:3101 npm run e2e
 
 Two to four guest users (named `QATEST-…`) post, find, join, leave and re-join a
 ride on desktop and phone widths. The pass checks contact privacy, the ranked tiers,
-the verify banner and staying signed in. It fails on any page error or 5xx. It deletes
-its ride and trips at the end, so nothing shows on the site. The guest accounts
-themselves stay; remove them in the Supabase SQL Editor:
+the verify banner and staying signed in. It fails on any page error or 5xx.
 
-```sql
-delete from auth.users u
-using public.profiles p
-where p.id = u.id and u.is_anonymous and p.first_name like 'QATEST-%';
-```
+It only deletes what it created. Each test user is a fresh guest account; before
+any cleanup step the pass checks the browser is still signed in as that account
+(same user id, first name `QATEST-…`), then leaves and deletes only the ride id and
+trip ids it recorded. The guest accounts themselves stay. At the end the pass prints
+a `delete from auth.users where is_anonymous and id in (…)` line with exactly its own
+account ids; run that in the Supabase SQL Editor if you want them gone. (Don't delete
+by first name: anyone can call themselves `QATEST-…`.)
 
 ---
 
@@ -233,7 +233,7 @@ Thresholds live in `lib/constants.ts` and `lib/destinations.ts`. The rate limits
 - `profiles.verified` is computed by the database from `auth.users`; users can't set it.
 - Contact info (Duke email, phone, Instagram) lives in its own table, and an RLS policy only returns a row if the viewer shares a ride with its owner, and, if the owner chose "Only share my contact info with verified Duke students", only if the viewer is verified.
 - Rides and joins go through Postgres functions, so capacity checks are atomic and users can't write to ride tables directly.
-- Deleting your account (Profile page) removes your profile, contact info, trips, and ride memberships.
+- Deleting your account (Profile page) removes your profile, contact info, trips, and ride memberships. Rides you created stay for the others in them: the member who joined next takes over. A ride is only deleted when nobody is left in it. This also applies to accounts deleted in the Supabase dashboard or with SQL.
 
 (The database also has an "interest" feature and ride-editing functions that the simplified interface doesn't use.)
 

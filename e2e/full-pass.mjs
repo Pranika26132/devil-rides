@@ -2,14 +2,16 @@
 //   npm run e2e                     (BASE defaults to http://localhost:3000)
 //   BASE=http://localhost:3101 npm run e2e
 // Makes guest users named QATEST-*, one ride, and deletes the ride and trips at
-// the end. Guest accounts themselves stay (deleting needs the service key);
-// README "Test data" has the SQL to remove them.
+// the end. It only ever deletes what it created: each cleanup step first checks
+// the browser is still signed in as the guest account the pass made, and acts on
+// the ride id and trip ids it recorded, nothing else. Guest accounts themselves
+// stay (deleting needs the service key); the pass prints SQL for exactly those ids.
 //
 // D posts (desktop); E joins from the list (phone); F joins from the homepage
 // (phone, via the ride page); leave/rejoin, change time, tiers, verify banner,
 // reopen browser, cleanup.
 import fs from "node:fs";
-import { BASE, DIR, enterTrip, launch, log, maybeSetup, report, text, userContext } from "./lib.mjs";
+import { assertOwnQaAccount, BASE, DIR, enterTrip, launch, log, maybeSetup, myTripIds, report, sessionUserId, text, userContext } from "./lib.mjs";
 
 fs.mkdirSync(`${DIR}shots`, { recursive: true });
 // A date ~3 weeks out so the test ride never collides with real ones for long.
@@ -26,6 +28,13 @@ const E = await userContext(browser, "QATEST-E", { phone: true, fresh: true });
 const F = await userContext(browser, "QATEST-F", { phone: true, fresh: true });
 const s = S.page, d = D.page, e = E.page, f = F.page;
 let rideId;
+// What this pass created, by user: their guest account id and trip ids. Cleanup touches only these.
+const made = { "QATEST-D": { ctx: D.ctx, page: d, trips: new Set() }, "QATEST-E": { ctx: E.ctx, page: e, trips: new Set() }, "QATEST-F": { ctx: F.ctx, page: f, trips: new Set() } };
+const recordMine = async (name) => {
+  const m = made[name];
+  m.id ??= await sessionUserId(m.ctx);
+  for (const t of await myTripIds(m.page)) m.trips.add(t);
+};
 
 try {
   // ── 1. Signed out (phone + desktop) ──
@@ -47,7 +56,8 @@ try {
   await d.waitForURL(/\/rides\/[0-9a-f-]{36}\?posted=1/, { timeout: 30000 }).catch(() => {});
   ok(/posted=1/.test(d.url()), "D: setup finishes the post (no second tap)");
   rideId = d.url().match(/rides\/([0-9a-f-]{36})/)?.[1];
-    await d.shot("posted");
+  await d.shot("posted");
+  await recordMine("QATEST-D");
 
   // Setup only once
   await d.goto(`${BASE}/my`); await settle(d);
@@ -73,6 +83,7 @@ try {
   ok(/joined=1/.test(e.url()) && /You're in/.test(joined), "E: setup finishes the join (no second tap)");
   ok(/9195550104/.test(joined), "E sees D's phone after joining");
   await e.shot("joined");
+  await recordMine("QATEST-E");
   await d.goto(`${BASE}/rides/${rideId}`); await settle(d);
   ok(/9195550105/.test(await text(d)), "D sees E's phone after E joined");
 
@@ -130,6 +141,7 @@ try {
   await maybeSetup(f, "QATEST-F", "9195550106");
   await f.waitForURL(/joined=1/, { timeout: 30000 }).catch(() => {});
   ok(/You're in/.test(await text(f)) && /9195550104/.test(await text(f)), "F: setup finishes the join; F sees D's phone");
+  await recordMine("QATEST-F");
 
   // ── 7. Verify banner + verify page (stop at email) ──
   await e.goto(`${BASE}/my`); await settle(e);
@@ -154,29 +166,53 @@ try {
   ok(E2.page.url().endsWith("/my") && /In a ride/.test(reopened), "E: reopened browser is still signed in, same account (still in the ride)");
   await E2.page.close();
 
-  // ── 9. Cleanup through the app: E leaves, D deletes the ride, both delete trips ──
-  await e.goto(`${BASE}/rides/${rideId}`); await settle(e);
-  await e.getByRole("button", { name: "Leave ride" }).click();
-  await e.waitForURL(/\/my/, { timeout: 30000 }).catch(() => {});
-  await f.goto(`${BASE}/rides/${rideId}`); await settle(f);
-  await f.getByRole("button", { name: "Leave ride" }).click();
-  await f.waitForURL(/\/my/, { timeout: 30000 }).catch(() => {});
-  await d.goto(`${BASE}/rides/${rideId}`); await settle(d);
-  ok(await d.getByRole("button", { name: "Delete ride" }).count(), "D alone in the ride sees 'Delete ride'");
-  await d.getByRole("button", { name: "Delete ride" }).click();
-  await d.waitForURL(/\/my/, { timeout: 30000 }).catch(() => {});
-  for (const p of [d, e, f]) {
-    await p.goto(`${BASE}/my`); await settle(p);
-    while (await p.getByRole("button", { name: "Delete" }).count()) {
-      await p.getByRole("button", { name: "Delete" }).first().click();
-      await p.waitForTimeout(1500); await settle(p);
+  // ── 9. Cleanup through the app, only what this pass made ──
+  // E and F leave the test ride; D (then alone) deletes it; each deletes the
+  // trips it recorded. Before every step: still signed in as that QATEST guest?
+  if (!rideId) throw new Error("no test ride id recorded; skipping cleanup rather than guessing");
+  for (const name of ["QATEST-E", "QATEST-F"]) {
+    const m = made[name];
+    await assertOwnQaAccount(m.page, m.ctx, name, m.id);
+    await m.page.goto(`${BASE}/rides/${rideId}`); await settle(m.page);
+    const leave = m.page.getByRole("button", { name: "Leave ride", exact: true });
+    if (await leave.count()) {
+      await leave.click();
+      await m.page.waitForURL(/\/my/, { timeout: 30000 }).catch(() => {});
     }
+  }
+  await assertOwnQaAccount(d, D.ctx, "QATEST-D", made["QATEST-D"].id);
+  await d.goto(`${BASE}/rides/${rideId}`); await settle(d);
+  const del = d.getByRole("button", { name: "Delete ride", exact: true });
+  ok(await del.count(), "D alone in the ride sees 'Delete ride'");
+  // The button only shows when D is the only member, so this deletes nobody else's ride.
+  if (await del.count()) {
+    await del.click();
+    await d.waitForURL(/\/my/, { timeout: 30000 }).catch(() => {});
+  }
+  for (const [name, m] of Object.entries(made)) {
+    await assertOwnQaAccount(m.page, m.ctx, name, m.id);
+    // This account was created by this pass (checked above), so its trips are ours too (E's rejoin adds one).
+    await recordMine(name);
+    for (const tripId of m.trips) {
+      await m.page.goto(`${BASE}/my`); await settle(m.page);
+      const btn = m.page.locator(`form:has(input[name="trip_id"][value="${tripId}"])`).getByRole("button", { name: "Delete", exact: true });
+      if (!(await btn.count())) continue; // already gone (e.g. with its ride)
+      await btn.click();
+      await m.page.waitForURL(/notice=|error=/, { timeout: 30000 }).catch(() => {});
+    }
+    const left = (await myTripIds(m.page)).filter((t) => m.trips.has(t));
+    ok(left.length === 0, `${name}: its test trips are deleted`);
   }
   await s.goto(`${BASE}/rides/${rideId}`); await settle(s);
   ok(/not found|404|couldn/i.test(await s.locator("body").innerText()), "the test ride is gone from the public site");
   for (const p of [s, d, e, f]) ok(p.errors.length === 0, `${p === s ? "signed-out" : p === d ? "D" : p === e ? "E" : "F"}: no page errors or 5xx (${p.errors.join("; ")})`);
 } finally {
   report(s, d, e, f);
+  const qaIds = Object.values(made).map((m) => m.id).filter(Boolean);
+  if (qaIds.length) {
+    console.log("\nTo remove this pass's guest accounts (Supabase SQL Editor):");
+    console.log(`  delete from auth.users where is_anonymous and id in (${qaIds.map((id) => `'${id}'`).join(", ")});`);
+  }
   console.log(`\n${results.filter((r) => r[0]).length}/${results.length} passed`);
   await browser.close();
   if (results.some((r) => !r[0])) process.exitCode = 1;

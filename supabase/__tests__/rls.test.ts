@@ -415,3 +415,84 @@ describe("guest sign-up survives re-running older migrations", () => {
     expect(rows.map((r) => r.fn)).toEqual(["enforce_duke_email()"]);
   });
 });
+
+describe("rides survive account deletion", () => {
+  // Fresh guests with a trip three days out, so the earlier tests don't interfere.
+  const tripSql3 = tripSql.replace("'1 day 10 hours'", "'3 days 10 hours'").replace("'1 day 6 hours 5 minutes'", "'3 days 6 hours 5 minutes'").replace("'1 day 8 hours 5 minutes'", "'3 days 8 hours 5 minutes'");
+  let n = 0;
+  const person = async () => {
+    const name = `del${n++}`;
+    const id = (await db.query<{ id: string }>(
+      "insert into auth.users (id, email, email_confirmed_at, is_anonymous) values (gen_random_uuid(), null, null, true) returning id",
+    )).rows[0].id;
+    guests[name] = id;
+    await as(`guest:${name}`, "insert into public.profiles (id, first_name) values (auth.uid(), $1)", [name]);
+    const trip = (await as<{ id: string }>(`guest:${name}`, tripSql3))[0].id;
+    return { name, id, trip };
+  };
+  type P = Awaited<ReturnType<typeof person>>;
+  const ride = async (creator: P, ...others: P[]) => {
+    const rid = (await as<{ id: string }>(`guest:${creator.name}`, "select public.create_ride($1) as id", [creator.trip]))[0].id;
+    for (const o of others) await as(`guest:${o.name}`, "select public.join_ride($1, $2)", [rid, o.trip]);
+    return rid;
+  };
+  const state = async (rid: string) => {
+    const r = (await db.query<{ creator_id: string | null }>("select creator_id from public.rides where id = $1", [rid])).rows[0];
+    const members = (await db.query<{ user_id: string }>("select user_id from public.ride_members where ride_id = $1 order by joined_at", [rid])).rows.map((m) => m.user_id);
+    return r ? { creator: r.creator_id, members } : null;
+  };
+  const deleteUsers = (...ps: P[]) => db.query("delete from auth.users where id = any($1::uuid[])", [ps.map((p) => p.id)]);
+
+  it("deleting the creator hands the ride to the next member who joined", async () => {
+    const [a, b, c] = [await person(), await person(), await person()];
+    const rid = await ride(a, b, c);
+    await deleteUsers(a);
+    expect(await state(rid)).toEqual({ creator: b.id, members: [b.id, c.id] });
+  });
+
+  it("deleting a creator who is alone in the ride deletes the ride", async () => {
+    const a = await person();
+    const rid = await ride(a);
+    await deleteUsers(a);
+    expect(await state(rid)).toBeNull();
+  });
+
+  it("deleting a member who isn't the creator keeps the ride and its creator", async () => {
+    const [a, b] = [await person(), await person()];
+    const rid = await ride(a, b);
+    await deleteUsers(b);
+    expect(await state(rid)).toEqual({ creator: a.id, members: [a.id] });
+  });
+
+  it("deleting several members at once (creator and next in line) leaves the ride to whoever remains", async () => {
+    const [a, b, c] = [await person(), await person(), await person()];
+    const rid = await ride(a, b, c);
+    await deleteUsers(a, b);
+    expect(await state(rid)).toEqual({ creator: c.id, members: [c.id] });
+  });
+
+  it("deleting everyone in a ride at once deletes the ride", async () => {
+    const [a, b] = [await person(), await person()];
+    const rid = await ride(a, b);
+    await deleteUsers(b, a);
+    expect(await state(rid)).toBeNull();
+  });
+
+  it("a ride whose creator isn't a member still goes to a remaining member", async () => {
+    const [a, b] = [await person(), await person()];
+    const rid = await ride(a, b);
+    // Simulate an old row where the creator's membership is gone but the creator wasn't moved.
+    await db.exec("alter table public.ride_members disable trigger after_member_removed");
+    await db.query("delete from public.ride_members where ride_id = $1 and user_id = $2", [rid, a.id]);
+    await db.exec("alter table public.ride_members enable trigger after_member_removed");
+    await deleteUsers(a);
+    expect(await state(rid)).toEqual({ creator: b.id, members: [b.id] });
+  });
+
+  it("deleting a user leaves other people's rides alone", async () => {
+    const [a, b, x] = [await person(), await person(), await person()];
+    const rid = await ride(a, b);
+    await deleteUsers(x);
+    expect(await state(rid)).toEqual({ creator: a.id, members: [a.id, b.id] });
+  });
+});

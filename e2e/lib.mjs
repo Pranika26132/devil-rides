@@ -74,3 +74,41 @@ export async function maybeSetup(page, name, phone) {
 export function text(page) {
   return page.locator("main").innerText().catch(() => page.locator("body").innerText());
 }
+
+// ── Safety: the pass only ever deletes what it created ────────────────────────
+
+/** The Supabase user id of this browser's session (from its auth cookie), or null. */
+export async function sessionUserId(ctx) {
+  const parts = (await ctx.cookies())
+    .filter((c) => /^sb-.*-auth-token(\.\d+)?$/.test(c.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (!parts.length) return null;
+  let raw = parts.map((c) => c.value).join("");
+  if (raw.startsWith("base64-")) raw = Buffer.from(raw.slice(7), "base64url").toString();
+  try {
+    return JSON.parse(raw).user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Throws unless this page is signed in as the guest account the pass made for
+ * `name` (first name QATEST-…, same user id as when it was created). Call before
+ * anything that deletes or leaves.
+ */
+export async function assertOwnQaAccount(page, ctx, name, expectedId) {
+  if (!/^QATEST-/.test(name)) throw new Error(`refusing: ${name} is not a QATEST user`);
+  const id = await sessionUserId(ctx);
+  if (!id || id !== expectedId) throw new Error(`refusing to clean up as ${name}: session is ${id}, expected ${expectedId}`);
+  await page.goto(`${BASE}/profile`);
+  const first = await page.locator('input[name="first_name"]').inputValue().catch(() => "");
+  if (first !== name) throw new Error(`refusing to clean up: signed in as "${first}", expected "${name}"`);
+}
+
+/** Trip ids listed on /my for this (signed-in) user. */
+export async function myTripIds(page) {
+  await page.goto(`${BASE}/my`);
+  await page.waitForLoadState("networkidle").catch(() => {});
+  return page.locator('form input[type="hidden"][name="trip_id"]').evaluateAll((els) => els.map((e) => e.value));
+}
