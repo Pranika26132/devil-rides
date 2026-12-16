@@ -112,3 +112,20 @@ export async function myTripIds(page) {
   await page.waitForLoadState("networkidle").catch(() => {});
   return page.locator('form input[type="hidden"][name="trip_id"]').evaluateAll((els) => els.map((e) => e.value));
 }
+
+/**
+ * SQL that removes one pass's rows by exact id, and only if the database agrees
+ * they're test data: the ride is flagged is_test with no outsider in it, and the
+ * accounts are guests still named QATEST-….
+ */
+export function cleanupSql(rideId, userIds) {
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  if (!userIds.length || ![...userIds, ...(rideId ? [rideId] : [])].every((id) => uuid.test(id))) throw new Error("refusing: bad id");
+  const ids = userIds.map((id) => `'${id}'`).join(", ");
+  const ride = rideId
+    ? `delete from public.rides r where r.id = '${rideId}' and r.is_test
+  and not exists (select 1 from public.ride_members m where m.ride_id = r.id and m.user_id not in (${ids}));\n`
+    : "";
+  return `${ride}delete from auth.users u where u.is_anonymous and u.id in (${ids})
+  and exists (select 1 from public.profiles p where p.id = u.id and p.first_name like 'QATEST-%');`;
+}

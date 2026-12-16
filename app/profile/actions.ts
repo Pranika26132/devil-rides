@@ -70,7 +70,10 @@ export async function saveProfile(_prev: ProfileState, formData: FormData): Prom
   return { saved: true };
 }
 
-/** Deletes the auth user; the database cascades to every row they own. */
+/**
+ * Deletes the auth user; the database cascades to their profile, contacts, trips
+ * and memberships. Rides stay: handed to another member, or marked cancelled.
+ */
 export async function deleteAccount() {
   const { supabase, user } = await requireUser("/profile");
   let admin;

@@ -1,17 +1,18 @@
 // End-to-end pass against a running app and its real Supabase project.
 //   npm run e2e                     (BASE defaults to http://localhost:3000)
 //   BASE=http://localhost:3101 npm run e2e
-// Makes guest users named QATEST-*, one ride, and deletes the ride and trips at
-// the end. It only ever deletes what it created: each cleanup step first checks
+// Makes guest users named QATEST-*, one ride, and cancels the ride and deletes the
+// trips at the end. It only ever touches what it created: each cleanup step first checks
 // the browser is still signed in as the guest account the pass made, and acts on
-// the ride id and trip ids it recorded, nothing else. Guest accounts themselves
-// stay (deleting needs the service key); the pass prints SQL for exactly those ids.
+// the ride id and trip ids it recorded, nothing else. The cancelled ride and the
+// guest accounts stay in the database (hidden, and left out of /stats); the pass
+// prints SQL that removes exactly those ids.
 //
 // D posts (desktop); E joins from the list (phone); F joins from the homepage
 // (phone, via the ride page); leave/rejoin, change time, tiers, verify banner,
 // reopen browser, cleanup.
 import fs from "node:fs";
-import { assertOwnQaAccount, BASE, DIR, enterTrip, launch, log, maybeSetup, myTripIds, report, sessionUserId, text, userContext } from "./lib.mjs";
+import { assertOwnQaAccount, BASE, cleanupSql, DIR, enterTrip, launch, log, maybeSetup, myTripIds, report, sessionUserId, text, userContext } from "./lib.mjs";
 
 fs.mkdirSync(`${DIR}shots`, { recursive: true });
 // A date ~3 weeks out so the test ride never collides with real ones for long.
@@ -167,7 +168,7 @@ try {
   await E2.page.close();
 
   // ── 9. Cleanup through the app, only what this pass made ──
-  // E and F leave the test ride; D (then alone) deletes it; each deletes the
+  // E and F leave the test ride; D (then alone) cancels it; each deletes the
   // trips it recorded. Before every step: still signed in as that QATEST guest?
   if (!rideId) throw new Error("no test ride id recorded; skipping cleanup rather than guessing");
   for (const name of ["QATEST-E", "QATEST-F"]) {
@@ -182,9 +183,10 @@ try {
   }
   await assertOwnQaAccount(d, D.ctx, "QATEST-D", made["QATEST-D"].id);
   await d.goto(`${BASE}/rides/${rideId}`); await settle(d);
-  const del = d.getByRole("button", { name: "Delete ride", exact: true });
-  ok(await del.count(), "D alone in the ride sees 'Delete ride'");
-  // The button only shows when D is the only member, so this deletes nobody else's ride.
+  const del = d.getByRole("button", { name: "Cancel ride", exact: true });
+  ok(await del.count(), "D alone in the ride sees 'Cancel ride'");
+  // The button only shows when D is the only member, and if someone joined
+  // since, the database hands the ride to them instead of cancelling it.
   if (await del.count()) {
     await del.click();
     await d.waitForURL(/\/my/, { timeout: 30000 }).catch(() => {});
@@ -209,10 +211,7 @@ try {
 } finally {
   report(s, d, e, f);
   const qaIds = Object.values(made).map((m) => m.id).filter(Boolean);
-  if (qaIds.length) {
-    console.log("\nTo remove this pass's guest accounts (Supabase SQL Editor):");
-    console.log(`  delete from auth.users where is_anonymous and id in (${qaIds.map((id) => `'${id}'`).join(", ")});`);
-  }
+  if (qaIds.length) console.log(`\nTo remove this pass's rows (Supabase SQL Editor):\n${cleanupSql(rideId, qaIds)}`);
   console.log(`\n${results.filter((r) => r[0]).length}/${results.length} passed`);
   await browser.close();
   if (results.some((r) => !r[0])) process.exitCode = 1;

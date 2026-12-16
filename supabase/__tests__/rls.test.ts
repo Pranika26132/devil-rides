@@ -5,10 +5,12 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { cleanupSql } from "../../e2e/lib.mjs";
 
 const SUPABASE_SHIM = `
   create role anon nologin;
   create role authenticated nologin;
+  create role service_role nologin bypassrls;
   create schema auth;
   create table auth.users (id uuid primary key, email text, email_change text default '',
                            email_confirmed_at timestamptz default now(), is_anonymous boolean not null default false);
@@ -233,7 +235,7 @@ describe("privacy and rides", () => {
     await expect(as("e" as Who, "select public.join_ride($1, $2)", [rideId, eTrip])).rejects.toThrow(/full/);
   });
 
-  it("when the creator leaves, the next member takes over; empty rides are deleted", async () => {
+  it("when the creator leaves, the next member takes over; an empty ride is cancelled, not deleted", async () => {
     await as("alex", "select public.leave_ride($1)", [rideId]);
     const [ride] = await as<{ creator_id: string }>("sam", "select creator_id from public.rides where id = $1", [rideId]);
     expect(ride.creator_id).toBe(ids.sam);
@@ -241,8 +243,12 @@ describe("privacy and rides", () => {
     expect(await as("alex", "select * from public.contact_methods where user_id = $1", [ids.sam])).toHaveLength(0);
 
     for (const who of ["sam", "jo", "d"] as Who[]) await as(who, "select public.leave_ride($1)", [rideId]);
-    const [{ n }] = await db.query<{ n: number }>("select count(*)::int as n from public.rides where id = $1", [rideId]).then((r) => r.rows);
-    expect(n).toBe(0);
+    expect((await db.query("select status, peak_members from public.rides where id = $1", [rideId])).rows).toEqual([{ status: "cancelled", peak_members: 4 }]);
+    // Hidden from the public lists and from other users, and nobody can join or reopen it.
+    expect(await as("anon", "select * from public.public_upcoming_rides() where id = $1", [rideId])).toHaveLength(0);
+    expect(await as("alex", "select * from public.rides where id = $1", [rideId])).toHaveLength(0);
+    await expect(as("sam", "select public.join_ride($1, $2)", [rideId, samTrip])).rejects.toThrow(/closed/);
+    await expect(as("d" as Who, "select public.update_ride($1, p_status => 'open')", [rideId])).rejects.toThrow(/cancelled/);
   });
 
   it("return trips (back to Duke) only match return rides", async () => {
@@ -420,8 +426,8 @@ describe("rides survive account deletion", () => {
   // Fresh guests with a trip three days out, so the earlier tests don't interfere.
   const tripSql3 = tripSql.replace("'1 day 10 hours'", "'3 days 10 hours'").replace("'1 day 6 hours 5 minutes'", "'3 days 6 hours 5 minutes'").replace("'1 day 8 hours 5 minutes'", "'3 days 8 hours 5 minutes'");
   let n = 0;
-  const person = async () => {
-    const name = `del${n++}`;
+  const person = async (prefix = "del") => {
+    const name = `${prefix}${n++}`;
     const id = (await db.query<{ id: string }>(
       "insert into auth.users (id, email, email_confirmed_at, is_anonymous) values (gen_random_uuid(), null, null, true) returning id",
     )).rows[0].id;
@@ -437,9 +443,9 @@ describe("rides survive account deletion", () => {
     return rid;
   };
   const state = async (rid: string) => {
-    const r = (await db.query<{ creator_id: string | null }>("select creator_id from public.rides where id = $1", [rid])).rows[0];
+    const r = (await db.query<{ creator_id: string | null; status: string }>("select creator_id, status from public.rides where id = $1", [rid])).rows[0];
     const members = (await db.query<{ user_id: string }>("select user_id from public.ride_members where ride_id = $1 order by joined_at", [rid])).rows.map((m) => m.user_id);
-    return r ? { creator: r.creator_id, members } : null;
+    return r ? { creator: r.creator_id, members, ...(r.status !== "open" && { status: r.status }) } : null;
   };
   const deleteUsers = (...ps: P[]) => db.query("delete from auth.users where id = any($1::uuid[])", [ps.map((p) => p.id)]);
 
@@ -450,11 +456,11 @@ describe("rides survive account deletion", () => {
     expect(await state(rid)).toEqual({ creator: b.id, members: [b.id, c.id] });
   });
 
-  it("deleting a creator who is alone in the ride deletes the ride", async () => {
+  it("deleting a creator who is alone in the ride cancels it", async () => {
     const a = await person();
     const rid = await ride(a);
     await deleteUsers(a);
-    expect(await state(rid)).toBeNull();
+    expect(await state(rid)).toEqual({ creator: null, members: [], status: "cancelled" });
   });
 
   it("deleting a member who isn't the creator keeps the ride and its creator", async () => {
@@ -471,11 +477,11 @@ describe("rides survive account deletion", () => {
     expect(await state(rid)).toEqual({ creator: c.id, members: [c.id] });
   });
 
-  it("deleting everyone in a ride at once deletes the ride", async () => {
+  it("deleting everyone in a ride at once cancels it", async () => {
     const [a, b] = [await person(), await person()];
     const rid = await ride(a, b);
     await deleteUsers(b, a);
-    expect(await state(rid)).toBeNull();
+    expect(await state(rid)).toEqual({ creator: null, members: [], status: "cancelled" });
   });
 
   it("a ride whose creator isn't a member still goes to a remaining member", async () => {
@@ -494,5 +500,94 @@ describe("rides survive account deletion", () => {
     const rid = await ride(a, b);
     await deleteUsers(x);
     expect(await state(rid)).toEqual({ creator: a.id, members: [a.id, b.id] });
+  });
+
+  // ── History and /stats ──
+  type Stats = { matched: number; groups: { destination: string; people: number; rides: number }[] };
+  const stats = async () => {
+    const { matched, groups } = (await db.query<{ s: Stats }>("select public.ride_stats() as s")).rows[0].s;
+    return { matched, rides: groups.reduce((t, g) => t + g.rides, 0), seats: groups.reduce((t, g) => t + g.rides * g.people, 0) };
+  };
+  const migration = () =>
+    readFileSync(path.resolve(import.meta.dirname, "../migrations/20261216000000_keep_ride_history.sql"), "utf8");
+
+  it("a past ride stays in the database and in the stats, and is only hidden", async () => {
+    const [a, b] = [await person(), await person()];
+    const before = await stats();
+    const rid = await ride(a, b);
+    await db.query("update public.rides set leave_at = now() - interval '2 days' where id = $1", [rid]);
+    expect(await as("anon", "select * from public.public_upcoming_rides() where id = $1", [rid])).toHaveLength(0);
+    expect(await state(rid)).toEqual({ creator: a.id, members: [a.id, b.id] });
+    expect(await stats()).toEqual({ matched: before.matched + 2, rides: before.rides + 1, seats: before.seats + 2 });
+  });
+
+  it("stats don't drop when people leave, delete their trip, or delete their account", async () => {
+    const [a, b, c] = [await person(), await person(), await person()];
+    const rid = await ride(a, b, c);
+    const full = await stats();
+    await as(`guest:${c.name}`, "select public.leave_ride($1)", [rid]);
+    expect(await stats()).toEqual(full);
+    await as(`guest:${b.name}`, "delete from public.trips where id = $1", [b.trip]);
+    expect(await stats()).toEqual(full);
+    await deleteUsers(a, b, c);
+    expect(await state(rid)).toEqual({ creator: null, members: [], status: "cancelled" });
+    expect(await stats()).toEqual(full);
+    // The deleted accounts' ids are gone from the history.
+    expect((await db.query("select 1 from public.ride_history where rider_id = any($1::uuid[])", [[a.id, b.id, c.id]])).rows).toHaveLength(0);
+  });
+
+  it("deleting the only trip in a ride cancels it instead of deleting it", async () => {
+    const a = await person();
+    const rid = await ride(a);
+    await as(`guest:${a.name}`, "delete from public.trips where id = $1", [a.trip]);
+    expect(await state(rid)).toEqual({ creator: a.id, members: [], status: "cancelled" });
+  });
+
+  it("re-running the migration changes nothing, and it fills in history for older rides", async () => {
+    const [a, b] = [await person(), await person()];
+    const rid = await ride(a, b);
+    const before = await stats();
+    await db.exec(migration());
+    expect(await stats()).toEqual(before);
+    await db.query("delete from public.ride_history where ride_id = $1", [rid]);
+    await db.query("update public.rides set peak_members = 0 where id = $1", [rid]);
+    expect((await stats()).rides).toBe(before.rides - 1);
+    await db.exec(migration());
+    expect(await stats()).toEqual(before);
+  });
+
+  it("app users can't read the history or call the stats function", async () => {
+    for (const who of ["alex", "anon"] as const) {
+      await expect(as(who, "select * from public.ride_history")).rejects.toThrow(/permission denied/);
+      await expect(as(who, "select public.ride_stats()")).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it("e2e rides don't count, and the e2e clean-up SQL removes only that pass's rows", async () => {
+    const before = await stats();
+    const [a, b, real] = [await person("QATEST-"), await person("QATEST-"), await person()];
+    const rid = await ride(a, b);
+    const realRide = await ride(real);
+    expect(await stats()).toEqual(before);
+
+    // Pointed at a real ride and a real account: deletes neither.
+    await db.exec(cleanupSql(realRide, [real.id]));
+    expect(await state(realRide)).toEqual({ creator: real.id, members: [real.id] });
+    // A real person joined the test ride: the ride is kept.
+    const real2 = await person();
+    await as(`guest:${real2.name}`, "select public.join_ride($1, $2)", [rid, real2.trip]);
+    await db.exec(cleanupSql(rid, [a.id]));
+    expect(await state(rid)).toEqual({ creator: b.id, members: [b.id, real2.id] });
+
+    const t = await person("QATEST-");
+    const testRide = await ride(t);
+    await as(`guest:${t.name}`, "select public.leave_ride($1)", [testRide]);
+    const count = async () => (await db.query<{ n: number }>("select count(*)::int as n from public.rides")).rows[0].n;
+    const rides = await count();
+    await db.exec(cleanupSql(testRide, [t.id]));
+    expect(await state(testRide)).toBeNull();
+    expect(await count()).toBe(rides - 1);
+    expect((await db.query("select 1 from auth.users where id = $1", [t.id])).rows).toHaveLength(0);
+    expect(() => cleanupSql("x' or true --", [t.id])).toThrow(/refusing/);
   });
 });

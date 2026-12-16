@@ -79,7 +79,7 @@ export async function leaveRide(fd: FormData) {
   const { error } = await supabase.rpc("leave_ride", { p_ride_id: str(fd, "ride_id") });
   if (error) redirect(back(fd, "/my", { error: friendlyDbError(error.message) }));
   revalidatePath("/my");
-  redirect("/my?notice=" + encodeURIComponent(fd.get("last") === "1" ? "Ride deleted." : "You left the ride."));
+  redirect("/my?notice=" + encodeURIComponent(fd.get("last") === "1" ? "Ride cancelled." : "You left the ride."));
 }
 
 export async function reportAction(fd: FormData) {

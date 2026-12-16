@@ -40,7 +40,8 @@ export interface Ride {
   direction: Direction;
   leave_at: string;
   capacity: number;
-  status: "open" | "closed";
+  /** "cancelled" = everyone left. Kept for history, hidden from the site. */
+  status: "open" | "closed" | "cancelled";
   created_at: string;
 }
 

@@ -9,6 +9,12 @@ import { formatDateTime } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Stats", robots: { index: false } };
 
+/** What the ride_stats() database function returns. */
+interface RideStats {
+  matched: number;
+  groups: { destination: string; people: number; rides: number }[];
+}
+
 export default async function StatsPage() {
   const { user } = await requireUser("/stats");
   // Non-admins get a plain 404 so the page's existence isn't advertised.
@@ -22,11 +28,11 @@ export default async function StatsPage() {
   }
 
   const head = { count: "exact" as const, head: true };
-  const [users, trips, { data: members }, { data: rides }, { data: reports }] = await Promise.all([
+  const [users, trips, { data: stats, error: statsError }, { data: reports }] = await Promise.all([
     admin.from("profiles").select("*", head),
     admin.from("trips").select("*", head),
-    admin.from("ride_members").select("ride_id, user_id").limit(50000),
-    admin.from("rides").select("id, destination").limit(50000),
+    // Counted in the database from kept history, so it survives deleted trips and accounts.
+    admin.rpc("ride_stats"),
     admin
       .from("reports")
       .select("id, reason, created_at, ride_id, reporter:profiles!reports_reporter_id_fkey(first_name), reported:profiles!reports_reported_user_id_fkey(first_name)")
@@ -34,27 +40,21 @@ export default async function StatsPage() {
       .limit(50),
   ]);
 
-  const byRide = new Map<string, string[]>();
-  for (const m of members ?? []) byRide.set(m.ride_id, [...(byRide.get(m.ride_id) ?? []), m.user_id]);
-  const destOf = new Map((rides ?? []).map((r) => [r.id, r.destination as string]));
-
+  const { matched, groups } = (stats ?? { matched: 0, groups: [] }) as RideStats;
   let ridesFormed = 0;
   let saved = 0;
-  const matched = new Set<string>();
-  for (const [rid, uids] of byRide) {
-    if (uids.length < 2) continue;
-    ridesFormed++;
-    uids.forEach((u) => matched.add(u));
-    const fare = getDestination(destOf.get(rid) ?? "")?.fare.maxTotal ?? 0;
-    saved += groupSavings(fare, uids.length);
+  for (const g of groups) {
+    ridesFormed += g.rides;
+    saved += g.rides * groupSavings(getDestination(g.destination)?.fare.maxTotal ?? 0, g.people);
   }
+  const fromHistory = (value: string) => (statsError ? "–" : value);
 
   const tiles: [string, string][] = [
     ["Signed-up users", String(users.count ?? 0)],
     ["Trips posted", String(trips.count ?? 0)],
-    ["Rides formed (2+)", String(ridesFormed)],
-    ["Students matched", String(matched.size)],
-    ["Est. money saved", `$${saved.toLocaleString()}`],
+    ["Rides formed (2+)", fromHistory(String(ridesFormed))],
+    ["Students matched", fromHistory(String(matched))],
+    ["Est. money saved", fromHistory(`$${saved.toLocaleString()}`)],
   ];
 
   type ReportRow = {
@@ -69,6 +69,12 @@ export default async function StatsPage() {
   return (
     <div className="space-y-6">
       <h1 className="title">Stats</h1>
+      {statsError && (
+        <p className="error">
+          Ride numbers aren&apos;t available ({statsError.message}). Run supabase/migrations/20261216000000_keep_ride_history.sql in the
+          Supabase SQL Editor.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-3">
         {tiles.map(([label, value]) => (
           <div key={label} className="card">
@@ -78,8 +84,9 @@ export default async function StatsPage() {
         ))}
       </div>
       <p className="text-xs text-muted">
-        Money saved = for each ride with n people, (n − 1) × the destination&apos;s max fare. Counts reflect current data;
-        deleted trips and accounts aren&apos;t included. Visitor counts are in Vercel Analytics.
+        Money saved = for each ride with n people, (n − 1) × the destination&apos;s max fare, using the most people the ride ever had.
+        Ride numbers include past and cancelled rides and people who later left or deleted their account; test rides are left out.
+        Users and trips are current totals, so those two drop when someone deletes theirs. Visitor counts are in Vercel Analytics.
       </p>
 
       <section className="space-y-3">

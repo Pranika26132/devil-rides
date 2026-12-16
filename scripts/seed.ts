@@ -34,15 +34,37 @@ const date =
     ? dateArg
     : easternDateKey(addMinutes(new Date(), 24 * 60));
 
+/** Exactly the addresses createSeedUser makes, so a real person is never matched. */
+function isSeedEmail(email: string | undefined): boolean {
+  const name = email?.match(/^seed\.([a-z]+)\.[a-z0-9]{1,5}@duke\.edu$/)?.[1];
+  return !!name && RIDES.some((r) => [r, ...(r.riders ?? [])].some((p) => p.name.toLowerCase() === name));
+}
+
+/** Deletes these seed users' own rides, except any that a real person has joined. */
+async function removeSeedRides(seedIds: string[]) {
+  const { data: rides } = await must(
+    admin.from("rides").select("id, ride_members(user_id)").in("creator_id", seedIds).returns<{ id: string; ride_members: { user_id: string }[] }[]>(),
+  );
+  for (const r of rides ?? []) {
+    const others = r.ride_members.map((m) => m.user_id).filter((id) => !seedIds.includes(id));
+    const real = await Promise.all(
+      others.map(async (id) => !isSeedEmail((await admin.auth.admin.getUserById(id)).data.user?.email)),
+    );
+    if (!real.includes(true)) await must(admin.from("rides").delete().eq("id", r.id));
+  }
+}
+
 async function removeSeedUsers() {
   let page = 1;
   let removed = 0;
   for (;;) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
     if (error) throw error;
-    const seeds = data.users.filter((u) => u.email?.startsWith("seed."));
+    const seeds = data.users.filter((u) => isSeedEmail(u.email));
+    // Rides outlive accounts, so remove the fake ones first.
+    if (seeds.length) await removeSeedRides(seeds.map((u) => u.id));
     for (const u of seeds) {
-      await admin.auth.admin.deleteUser(u.id); // cascades to all their rows
+      await admin.auth.admin.deleteUser(u.id); // cascades to their profile, trips and memberships
       removed++;
     }
     if (data.users.length < 200) break;

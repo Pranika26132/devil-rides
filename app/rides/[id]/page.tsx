@@ -43,6 +43,8 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
   const capacity = ride?.capacity ?? publicRide!.capacity;
   const isMember = !!user && !!ride?.members.some((m) => m.user_id === user.id);
   const expired = isPastEasternDate(leaveAt);
+  // Only its creator can still open a cancelled ride (RLS); for everyone else it's a 404.
+  const cancelled = ride?.status === "cancelled";
   const count = ride?.members.length ?? publicRide!.count;
   const full = count >= capacity;
   const people = ride
@@ -53,7 +55,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
     <header>
       <p className="text-sm text-muted">
         {dest ? <RouteLabel destination={dest} direction={direction} /> : destinationId} · {formatDate(leaveAt)}
-        {expired && " · Past"}
+        {cancelled ? " · Cancelled" : expired && " · Past"}
       </p>
       <h1 className="title mt-1">
         Leaves <RideTime date={leaveAt} />
@@ -65,6 +67,16 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
       </p>
     </header>
   );
+
+  if (cancelled) {
+    return (
+      <div className="space-y-5">
+        {header}
+        <Flash sp={sp} />
+        <p className="notice">This ride was cancelled.</p>
+      </div>
+    );
+  }
 
   // ── Not in this ride: summary + join ───────────────────────────────────────
   if (!isMember || !ride) {
@@ -298,10 +310,10 @@ export default async function RidePage({ params, searchParams }: PageProps<"/rid
         {count === 1 && <input type="hidden" name="last" value="1" />}
         <ConfirmButton
           className="btn-danger w-full"
-          message={count === 1 ? "Delete this ride? You're the only one in it." : "Leave this ride? The others keep the ride."}
-          pendingText={count === 1 ? "Deleting…" : "Leaving…"}
+          message={count === 1 ? "Cancel this ride? You're the only one in it." : "Leave this ride? The others keep the ride."}
+          pendingText={count === 1 ? "Cancelling…" : "Leaving…"}
         >
-          {count === 1 ? "Delete ride" : "Leave ride"}
+          {count === 1 ? "Cancel ride" : "Leave ride"}
         </ConfirmButton>
       </form>
 
