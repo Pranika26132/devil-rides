@@ -10,7 +10,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
         {missingEnv
           ? error.message
           : missingTables
-            ? "The database isn't set up yet. Run the SQL in supabase/migrations/ in the Supabase SQL Editor (see README step 3)."
+            ? "The database isn't set up yet. Run the SQL in supabase/migrations/ in the Supabase SQL Editor (see docs/SETUP.md step 3)."
             : "Please try again. If it keeps happening, let us know."}
       </p>
       <button onClick={reset} className="btn-primary w-full">

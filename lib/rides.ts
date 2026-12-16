@@ -141,7 +141,7 @@ export function memberNames(ride: RideWithMembers): string {
 /** Turn a Postgres error from our ride functions into something friendly. */
 export function friendlyDbError(message: string): string {
   if (/schema cache|relation .* does not exist/i.test(message)) {
-    return "The database isn't set up yet. Run the SQL file from supabase/migrations/ in the Supabase SQL Editor (README step 3).";
+    return "The database isn't set up yet. Run the SQL file from supabase/migrations/ in the Supabase SQL Editor (docs/SETUP.md step 3).";
   }
   if (/ALREADY_IN_RIDE/.test(message)) return "You're already in a ride for this trip.";
   if (/row-level security|permission denied/i.test(message)) return "You don't have permission to do that.";
